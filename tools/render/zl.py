@@ -12,7 +12,9 @@ Comandi:
     python wN.py preview            → OUT/wN.png           (700 px, veloce)
     python wN.py preview K          → OUT/wN_dK.png        (dettaglio K)
     python wN.py zoom X Y W         → OUT/wN_zoom.png      (un ritaglio qualsiasi, per controllare)
-    python wN.py final              → img/N.webp, img/N-s.webp, img/N-dK.webp
+    python wN.py final              → tutte le immagini del sito in img/: N.webp (intero, 2600 px), N-s.webp (miniatura),
+                                      N-tRC.webp (4×4 tasselli nitidi, 5200 px in totale), N-dK.webp (primi piani dei portali)
+    python wN.py final base|K       → solo l'intero con i tasselli, oppure solo il primo piano K
 """
 import sys, os, math, fcntl, time, random
 import numpy as np
@@ -182,15 +184,31 @@ def _alpha(px, r0, r1):
     g = (np.arange(px) + .5) / px - .5; r = np.hypot(*np.meshgrid(g, g)); return 1 - smooth(r0, r1, r)
 
 
-def _save(a, path, r0, r1, q=84):
+def _save(a, path, r0, r1, q=84, alpha=None):
     px = a.shape[0]; n = np.random.default_rng(1).normal(0, .6, a.shape[:2] + (1,))          # grana minima: niente bande
-    rgb = np.clip(a * 255 + n, 0, 255); al = _alpha(px, r0, r1) * 255
+    rgb = np.clip(a * 255 + n, 0, 255); al = (_alpha(px, r0, r1) if alpha is None else alpha) * 255
     im = np.dstack([rgb, al]).round().astype(np.uint8); im[al < .5] = 0
-    Image.fromarray(im, 'RGBA').save(path, 'WEBP', quality=q, method=6, alpha_quality=90)
-    print('[zl]', path, os.path.getsize(path) // 1024, 'KB')
+    tmp = path + '.tmp'; Image.fromarray(im, 'RGBA').save(tmp, 'WEBP', quality=q, method=6, alpha_quality=90); os.replace(tmp, path)
+    print('[zl]', path, os.path.getsize(path) // 1024, 'KB', flush=True)
 
 
-def main(n, build=None, details=(), image=None, persp=None, post=None, spp=(28, 96, 64), px=(700, 1900, 1200), q=84):
+TILES, LAP = 4, 1.5      # 4×4 tasselli; ognuno sborda di 1,5 unità sui vicini (nessuna fessura fra un tassello e l'altro)
+
+
+def _tiles(a, n, d, q):
+    px = a.shape[0]; al = _alpha(px, .405, .495); w = 1000 / TILES; u = px / 1000
+    for r in range(TILES):
+        for c in range(TILES):
+            b = [max(0, round((r * w - LAP) * u)), min(px, round(((r + 1) * w + LAP) * u)), max(0, round((c * w - LAP) * u)), min(px, round(((c + 1) * w + LAP) * u))]
+            # quadrato pieno anche ai bordi, così nel sito ogni tassello ha la stessa geometria
+            t = np.zeros((round((w + 2 * LAP) * u),) * 2 + (3,), np.float32); ta = np.zeros(t.shape[:2], np.float32)
+            oy, ox = b[0] - round((r * w - LAP) * u), b[2] - round((c * w - LAP) * u); h, k = b[1] - b[0], b[3] - b[2]
+            h, k = min(h, t.shape[0] - oy), min(k, t.shape[1] - ox)
+            t[oy:oy + h, ox:ox + k] = a[b[0]:b[0] + h, b[2]:b[2] + k]; ta[oy:oy + h, ox:ox + k] = al[b[0]:b[0] + h, b[2]:b[2] + k]
+            _save(t, f'{d}/{n}-t{r}{c}.webp', 0, 0, q, ta)
+
+
+def main(n, build=None, details=(), image=None, persp=None, post=None, spp=(28, 32, 48), px=(700, 5200, 1900), q=85):
     """build() costruisce la scena Blender; in alternativa image(x, y, w, px) → array HxWx3 sRGB 0..1 (numpy puro).
     details = [(x, y, larghezza)], uno per portale e nell'ordine dei portali (larghezza 240 se r=10).
     post(a, x, y, w) → ritocco finale opzionale (es. zl.bloom)."""
@@ -211,9 +229,11 @@ def main(n, build=None, details=(), image=None, persp=None, post=None, spp=(28, 
     elif args[0] == 'preview': k = int(args[1]); png(shot(*details[k], 600, spp[0]), f'w{n}_d{k}.png')
     elif args[0] == 'zoom': png(shot(*map(float, args[1:4]), 600, spp[0]), f'w{n}_zoom.png')
     elif args[0] == 'final':
-        d = os.path.join(ROOT, 'img'); os.makedirs(d, exist_ok=True)
-        a = shot(500, 500, 1000, px[1], spp[1])
-        _save(a, f'{d}/{n}.webp', .405, .495, q)
-        s = np.asarray(Image.fromarray((a * 255).astype(np.uint8)).resize((400, 400), Image.LANCZOS), np.float32) / 255
-        _save(s, f'{d}/{n}-s.webp', .405, .495, 78)
-        for k, (x, y, w) in enumerate(details): _save(shot(x, y, w, px[2], spp[2]), f'{d}/{n}-d{k}.webp', .36, .495, q)
+        d = os.path.join(ROOT, 'img'); os.makedirs(d, exist_ok=True); only = args[1] if len(args) > 1 else ''
+        if only in ('', 'base'):
+            a = shot(500, 500, 1000, px[1], spp[1]).astype(np.float32); _tiles(a, n, d, q - 4)
+            im = Image.fromarray((a * 255).round().astype(np.uint8)); del a
+            for p, name, qq in ((2600, f'{n}.webp', q), (400, f'{n}-s.webp', 80)):
+                _save(np.asarray(im.resize((p, p), Image.LANCZOS), np.float32) / 255, f'{d}/{name}', .405, .495, qq)
+        for k, (x, y, w) in enumerate(details):
+            if only in ('', str(k)): _save(shot(x, y, w, px[2], spp[2]), f'{d}/{n}-d{k}.webp', .36, .495, q)

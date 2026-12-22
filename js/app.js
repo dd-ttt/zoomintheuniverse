@@ -102,12 +102,14 @@
   // Disegna solo ciò che si vede (LOD): miniature per i mondi lontani, immagine intera per quello attuale,
   // primo piano solo attorno al portale a cui ci si avvicina, padre solo se spunta ai bordi.
   // dk = portale di cui mostrare il primo piano (-1 = nessuno)
-  function sceneMarkup(i, full, dk, kidFn) {
+  // tiles = tasselli nitidi visibili adesso, es. ['12', '13'] (riga, colonna)
+  function sceneMarkup(i, full, dk, kidFn, tiles) {
     const sc = SCENES[i];
     let pics = '';
     if (!full || !ready(url(i))) pics += img(url(i, '-s'), 0, 0, 1000);
     if (full) {
       pics += img(url(i), 0, 0, 1000);
+      if (tiles) tiles.forEach(n => { pics += img(url(i, '-t' + n), n[1] * TW - LAP, n[0] * TW - LAP, TW + 2 * LAP); });
       if (dk >= 0) detailsOf(i, dk).forEach(d => { const [x, y, w] = PHOTOS[i][d]; pics += img(url(i, '-d' + d), x - w / 2, y - w / 2, w); });
     }
     let kids = '';
@@ -121,6 +123,13 @@
       `<g class="secret" data-secret="${kind}:${j}">${glyph(s.x, s.y, s.s, s.e)}</g>` : '').join('');
     return `<g>${pics}${items}${visitor ? secrets(visitor.s, 'v') : ''}${secrets(mine, 'm')}${kids}</g>`;
   }
+  const TW = 250, LAP = 1.5;   // 4×4 tasselli da 250 unità, sovrapposti di 1,5 (come in tools/render/zl.py)
+  function visibleTiles() {
+    if (1000 * z * base * DPR < 2900) return [];              // l'immagine intera (2600 px) basta ancora
+    const hw = W / 2 / (z * base), hh = H / 2 / (z * base), out = [], q = v => clamp(Math.floor(v / TW), 0, 3);
+    for (let r = q(cy - hh); r <= q(cy + hh); r++) for (let c = q(cx - hw); c <= q(cx + hw); c++) out.push(`${r}${c}`);
+    return out;
+  }
   const detailsOf = (i, k) => { const p = SCENES[i].portals[k]; return PHOTOS[i].map((d, j) => j).filter(j => Math.hypot(PHOTOS[i][j][0] - p.x, PHOTOS[i][j][1] - p.y) < 2); };
   const smooth = (a, b, v) => { const u = clamp((v - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
   // Quanto si vede il mondo figlio dietro il portale k: invisibile da lontano (il padre disegna lì qualcosa di naturale),
@@ -128,19 +137,19 @@
   function kidOpacity(k) {
     const p = SCENES[idx].portals[k]; if (p.solid) return 1;
     const r = rOf(p), d = Math.hypot(p.x - cx, p.y - cy) * z;
-    return smooth(Math.log(0.17 * r), Math.log(0.55 * r), Math.log(z)) * (1 - smooth(420, 760, d));
+    return smooth(Math.log(0.28 * r), Math.log(0.66 * r), Math.log(z)) * (1 - smooth(300, 600, d));
   }
   let kidEls = [], lodKey = '';
   function computeLod() {
     const cover = Math.hypot(cx - 500, cy - 500) + Math.hypot(W, H) / 2 / (z * base);   // quanto lontano dal centro arriva lo schermo
     const kids = SCENES[idx].portals.map((p, k) => kidOpacity(k) < 0.004 ? 0 : 1000 * z * base * DPR / rOf(p) < 420 ? 1 : 2);
-    return { parent: cover > 400, det: z >= 1.35 ? nearestPortal() : -1, kids };
+    return { parent: cover > 400, det: z >= 1.35 ? nearestPortal() : -1, kids, tiles: visibleTiles() };
   }
-  const keyOf = l => `${l.parent}|${l.det}|${l.kids}`;
+  const keyOf = l => `${l.parent}|${l.det}|${l.kids}|${l.tiles}`;
   function build() {
     const lod = computeLod(); lodKey = keyOf(lod);
     const par = parentOf(), solidLeaf = p => p.solid ? sceneMarkup(p.to, false, -1) : '';
-    const cur = sceneMarkup(idx, true, lod.det, (p, k) => lod.kids[k] ? sceneMarkup(p.to, lod.kids[k] > 1, -1, solidLeaf) : '');
+    const cur = sceneMarkup(idx, true, lod.det, (p, k) => lod.kids[k] ? sceneMarkup(p.to, lod.kids[k] > 1, -1, solidLeaf) : '', lod.tiles);
     const html = lod.parent
       ? sceneMarkup(par.s, true, par.k, (p, k) => k === par.k ? cur : solidLeaf(p))
       : `<g><g transform="translate(${origin(par.s, par.k).join(' ')}) scale(${1 / rOf(SCENES[par.s].portals[par.k])})">${cur}</g></g>`;
@@ -181,7 +190,7 @@
       });
     }
     ps.forEach((p, k) => {
-      const b = marks.children[k], s = z * base, o = 1 - smooth(Math.log(0.16 * rOf(p)), Math.log(0.4 * rOf(p)), Math.log(z));
+      const b = marks.children[k], s = z * base, o = 1 - smooth(Math.log(0.24 * rOf(p)), Math.log(0.46 * rOf(p)), Math.log(z));
       b.style.opacity = o; b.style.visibility = o < 0.05 || hideMode ? 'hidden' : 'visible';
       b.style.transform = `translate(${(W / 2 + (p.x - cx) * s).toFixed(1)}px, ${(H / 2 + (p.y - cy) * s).toFixed(1)}px)`;
     });
@@ -238,7 +247,7 @@
   }
   // zoomando forte, la vista scivola da sola verso il passaggio più vicino: non si resta mai bloccati
   function magnet(step) {
-    const p = SCENES[idx].portals[nearestPortal()], r = rOf(p), k = smooth(0.3, 0.6, z / r) * 2.2;
+    const p = SCENES[idx].portals[nearestPortal()], r = rOf(p), k = smooth(0.45, 0.85, z / r) * 3.5;
     const a = 1 - Math.exp(-step * k); cx += (p.x - cx) * a; cy += (p.y - cy) * a;
   }
   function pan(dx, dy) { const k = z * base; cx -= dx / k; cy -= dy / k; normalize(); }
