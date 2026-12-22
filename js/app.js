@@ -85,7 +85,7 @@
   // Per ogni mondo: N-s (miniatura), N (intero) e N-dK (primi piani ad alta definizione attorno ai portali).
   // I bordi delle immagini sono già sfumati nel canale alfa: niente maschere SVG, zoom fluido.
   const DPR = Math.min(devicePixelRatio || 1, 3);
-  const url = (i, v = '') => `img/${i}${v}.webp`;
+  const url = (i, v = '') => `img/${i}${v}.webp?v=${IMG_V}`;
   const img = (href, x, y, w) => `<image href="${href}" x="${x}" y="${y}" width="${w}" height="${w}"/>`;
   const cache = new Map();
   function preload(href) {

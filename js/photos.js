@@ -9,3 +9,5 @@ const PHOTOS = [
 ];
 /* Mondi che hanno anche i 4×4 tasselli ad altissima definizione (img/<mondo>-tRC.webp, creati da `wN.py final`) */
 const HD = new Set([3]);
+/* Versione delle immagini: da aumentare quando si pubblicano immagini nuove con lo stesso nome */
+const IMG_V = 2;
