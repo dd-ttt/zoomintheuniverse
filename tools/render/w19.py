@@ -170,7 +170,7 @@ def plume():
         q = np.s_[k[4]:k[5], k[2]:k[3], k[0]:k[1]]; Z, Y, X = np.meshgrid(zz[q[0]] - z, y0 + g[q[1]] - y, x0 + g[q[2]] - x, indexing='ij', sparse=True); f = ((1 - np.sqrt(Z * Z + Y * Y + X * X) / R) * min(1, .45 + R / 60)).astype(np.float32); F[q] = np.maximum(F[q], f)
     k = np.nonzero(F > -.6); Z, Y, X = zz[k[0]].astype(np.float32), (y0 + g[k[1]]).astype(np.float32), (x0 + g[k[2]]).astype(np.float32); s = np.clip((X - 572) * .80 - (Y - 446) * .60, 0, 700); b = 0; wx, wy = 10 * noise3(Z, Y, X, 44, 5), 10 * noise3(Z, Y, X, 44, 6)
     for o, (sz, a) in enumerate(((42, .78), (20, .60), (9.5, .44), (4.6, .30))): b = b + a * (2.1 * np.abs(noise3(Z, Y + wy, X + wx, sz, 11 + o)) - .62)
-    f = F[k] + b * .98 - .04; DN[k] = smooth(0, .25 + .5 * np.exp(-s / 45), f) * (.17 * np.exp(-s / 190) * smooth(-10, 90, s) + .027) * smooth(500, 260, s + 60 * noise3(Z, Y, X, 60, 32)) * (.35 + .65 * smooth(-.5, .5, noise3(Z, Y, X, 64, 31)))
+    f = F[k] + b * (.98 + .7 * np.exp(-s / 70)) - .04 - .12 * np.exp(-s / 70); DN[k] = smooth(0, .25 + .5 * np.exp(-s / 45), f) * (.17 * np.exp(-s / 190) * smooth(-10, 90, s) + .027) * smooth(500, 260, s + 60 * noise3(Z, Y, X, 60, 32)) * (.35 + .65 * smooth(-.5, .5, noise3(Z, Y, X, 64, 31)))
     del F; D = nd.gaussian_filter(DN, (1.7, .5, .5))[::-1]; ts = np.zeros(D.shape, np.float16); L = SUN / SUN[2]; sh = (-L[1] * dz / h, L[0] * dz / h); ln = float(np.linalg.norm(L)) * dz; cur, up, ss, sk, sg = (np.zeros((n, n), np.float32) for _ in range(5))
     for i in range(nz):                                                       # dall'alto in basso: strato per strato
         cur = nd.shift(cur + (D[i - 1] * ln if i else 0), (-sh[0], -sh[1]), order=1, mode='constant'); t = cur + D[i] * ln * .5; ts[i] = t; a = np.exp(-up) * (1 - np.exp(-D[i] * dz)); up = up + D[i] * dz
@@ -266,8 +266,10 @@ def shade(X, Y):
     gl = v(M['glow']); gd = v(M['gdir']); face = np.clip(.45 + .9 * (N[..., 0] * gd[..., 0] - N[..., 1] * gd[..., 1]), .1, 2)[..., None]; irr = (.35 * gl[..., 0:3] + .7 * gl[..., 3:6] + 1.6 * gl[..., 6:9]) * face
     l = C * (dif * np.array([3.5, 3.12, 2.62]) + ao * (.6 + .4 * N[..., 2:]) * np.array([.36, .45, .62]) + irr * np.array([1.6, 1.3, 1.3])) + spec * .10 * np.array([1, .95, .9]) + gls[..., None] * .012 * np.array([.7, .85, 1.1]) * ao
     lava = ramp(heat); l = l * (1 - .85 * np.clip(lava.max(-1, keepdims=True), 0, 1)) + lava + .06 * gl[..., 0:3] + .07 * gl[..., 3:6] + .11 * gl[..., 6:9] * np.array([1, .8, .7])
-    far = smooth(10, 300, (X - 572) * .8 - (Y - 446) * .6)[..., None]; alb = np.array([.19, .16, .14]) * (1 - far) + np.array([.46, .415, .375]) * far
-    return l * np.minimum(pl('pl_t', 1.), 1) + alb * (pl('pl_s') * np.array([1.55, 1.42, 1.25]) + pl('pl_k') * np.array([.40, .47, .58])) + pl('pl_g') * gl[..., 6:9] * np.array([1.0, .75, .6]) * 1.3
+    far = smooth(10, 300, (X - 572) * .8 - (Y - 446) * .6)[..., None]; alb = np.array([.15, .125, .108]) * (1 - far) + np.array([.41, .362, .322]) * far
+    T = np.clip(pl('pl_t', 1.), 1e-4, 1); u, v_ = (X - 560) * .8 - (Y - 455) * .6, (X - 560) * .6 + (Y - 455) * .8; wx, wy = 9 * fbm(X, Y, 30, 401, 3), 9 * fbm(X, Y, 30, 405, 3)      # sfilacciature fini sul pennacchio
+    f = fbm(u * .55 + wx, v_ + wy, 17, 411, 5, ridged=True); nb = smooth(120, 0, u); k = np.clip(1 + .30 * f * (1 - nb) + nb * (1.3 * f - .55 + .8 * smooth(-10, 60, u)), .04, 3) * smooth(-14, 34, u + 8 * f); T2 = T ** k[..., None]; g = (1 - T2) / (1 - T + 1e-3)
+    return l * T2 + g * (alb * (pl('pl_s') * np.array([1.55, 1.42, 1.25]) + pl('pl_k') * np.array([.40, .47, .58])) * (1 + .10 * f[..., None]) + pl('pl_g') * gl[..., 6:9] * np.array([1.0, .75, .6]) * 1.3)
 
 
 def image(x, y, w, px):

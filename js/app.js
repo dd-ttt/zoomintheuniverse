@@ -125,7 +125,7 @@
   }
   const TW = 250, LAP = 1.5;   // 4×4 tasselli da 250 unità, sovrapposti di 1,5 (come in tools/render/zl.py)
   function visibleTiles() {
-    if (1000 * z * base * DPR < 2900) return [];              // l'immagine intera (2600 px) basta ancora
+    if (!HD.has(idx) || 1000 * z * base * DPR < 2900) return [];              // l'immagine intera (2600 px) basta ancora
     const hw = W / 2 / (z * base), hh = H / 2 / (z * base), out = [], q = v => clamp(Math.floor(v / TW), 0, 3);
     for (let r = q(cy - hh); r <= q(cy + hh); r++) for (let c = q(cx - hw); c <= q(cx + hw); c++) out.push(`${r}${c}`);
     return out;

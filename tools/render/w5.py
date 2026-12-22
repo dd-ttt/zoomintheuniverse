@@ -364,8 +364,8 @@ def farfalla(x, y, z, yaw, S, tipo, inc=.12):
 
 def fronde(rng, sole):
     """Un albero fuori campo, in alto a sinistra: le sue foglie proiettano ombre screziate sul prato."""
-    d = np.array(sole, float); d /= np.linalg.norm(d); P = rng.uniform(-5.4, 5.4, (5200, 2)); f = fbm(P, 77, .9, 3) + .9 * zl.smooth(1.5, 6.5, -P[:, 0] + P[:, 1]) - .35; P = P[rng.random(len(P)) < np.clip(f * .8, 0, .75)]; n = len(P); L = rng.uniform(13, 17, n)[:, None]
-    fo, F, _ = petalo(.52, .15, .0, .1); m, _ = zl.material('fronda', '#3a6a20', .5); o = sorgente(mesh('fronda', fo, F, m)); sparpaglia('Fronde', np.c_[P, np.zeros(n)] + d * L, np.c_[rng.normal(0, .5, (n, 2)), rng.uniform(0, 6, n)], rng.uniform(.6, 1.2, n), np.zeros(n), [o]); print('[zl] fronde', n)
+    d = np.array(sole, float); d /= np.linalg.norm(d); P = rng.uniform(-5.4, 5.4, (5200, 2)); f = fbm(P, 77, 1.5, 4) + .5 * zl.smooth(-1, 5, -P[:, 0] + P[:, 1]) - .35; P = P[rng.random(len(P)) < np.clip(f * .6, 0, .34) * (np.hypot(*P.T) < 4.3)]; n = len(P); L = rng.uniform(13, 17, n)[:, None]
+    fo, F, _ = petalo(.52, .15, .0, .1); m, _ = zl.material('fronda', '#3a6a20', .5); o = sorgente(mesh('fronda', fo, F, m)); sparpaglia('Fronde', np.c_[P, np.zeros(n)] + d * L, np.c_[rng.normal(0, .5, (n, 2)), rng.uniform(0, 6, n)], rng.uniform(.5, 1.0, n), np.zeros(n), [o]).visible_camera = False; print('[zl] fronde', n)
 
 
 def build():

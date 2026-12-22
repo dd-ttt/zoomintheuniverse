@@ -76,7 +76,7 @@ def _screen(nt):
 def haze(nt):
     """Emissione dello sfondo: viola profondo con nubi di luce morbide."""
     N, L = nt.nodes, nt.links; scr, z = _screen(nt)
-    n = N.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = .33; n.inputs['Detail'].default_value = 3; n.inputs['Roughness'].default_value = .45; n.inputs['Distortion'].default_value = .5; L.new(scr, n.inputs['Vector'])
+    n = N.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = .33; n.inputs['Detail'].default_value = 1.5; n.inputs['Roughness'].default_value = .45; n.inputs['Distortion'].default_value = .5; L.new(scr, n.inputs['Vector'])
     ln = N.new('ShaderNodeVectorMath'); ln.operation = 'DISTANCE'; ln.inputs[1].default_value = (-.6, 1.0, 0); L.new(scr, ln.inputs[0])
     fall = N.new('ShaderNodeMapRange'); fall.interpolation_type = 'SMOOTHERSTEP'; fall.inputs[1].default_value = 0; fall.inputs[2].default_value = 4.4; fall.inputs[3].default_value = 1; fall.inputs[4].default_value = 0; L.new(ln.outputs['Value'], fall.inputs[0])
     nr = N.new('ShaderNodeMapRange'); nr.inputs[1].default_value = .3; nr.inputs[2].default_value = .75; L.new(n.outputs[0], nr.inputs[0])
@@ -100,11 +100,11 @@ def with_haze(m, b, z0, z1, top=.97):
 def mat_atom(z0, z1):
     m, b = zl.material('atomo', rough=.36, sss=.55, sss_radius=(1, .45, .55), sss_scale=.16, coat=.25); nt = m.node_tree; N, L = nt.nodes, nt.links
     oi = N.new('ShaderNodeObjectInfo'); tc = N.new('ShaderNodeTexCoord')
-    n = N.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 2.2; n.inputs['Detail'].default_value = 5; L.new(tc.outputs['Object'], n.inputs['Vector'])
+    n = N.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 2.2; n.inputs['Detail'].default_value = 3; L.new(tc.outputs['Object'], n.inputs['Vector'])
     h = N.new('ShaderNodeHueSaturation'); L.new(oi.outputs['Color'], h.inputs['Color'])
     v = N.new('ShaderNodeMapRange'); v.inputs[1].default_value = .3; v.inputs[2].default_value = .7; v.inputs[3].default_value = .78; v.inputs[4].default_value = 1.18; L.new(n.outputs[0], v.inputs[0]); L.new(v.outputs[0], h.inputs['Value'])
     L.new(h.outputs[0], b.inputs['Base Color'])
-    f = N.new('ShaderNodeTexNoise'); f.inputs['Scale'].default_value = 26; f.inputs['Detail'].default_value = 4; L.new(tc.outputs['Object'], f.inputs['Vector'])
+    f = N.new('ShaderNodeTexNoise'); f.inputs['Scale'].default_value = 26; f.inputs['Detail'].default_value = 2; L.new(tc.outputs['Object'], f.inputs['Vector'])
     bp = N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = .16; bp.inputs['Distance'].default_value = .02; L.new(f.outputs[0], bp.inputs['Height']); L.new(bp.outputs[0], b.inputs['Normal'])
     b.inputs['Coat Roughness'].default_value = .2
     return with_haze(m, b, z0, z1)
@@ -126,14 +126,14 @@ def mat_phos(z0, z1):
 
 
 # --------------------------------------------------------------- scena
-CARB = {0: '#e9b98c', 1: '#ecc39c', 'A': '#3d86c9', 'T': '#5fb9bd', 'G': '#8672d8', 'C': '#5a9fe0'}
+CARB = {0: '#e9b98c', 1: '#ecc39c', 'A': '#4f9be0', 'T': '#6fcdcd', 'G': '#9a86ea', 'C': '#6cb2f0'}
 OXY = {0: '#cf5a45', 1: '#cf5a45'}
 
 
 def colour(e, c):
     if e == 'P': return '#060a1c'
     if c in (0, 1): return dict(C=CARB[c], O=OXY[c], H='#f8dcc6')[e]
-    return dict(C=CARB[c], N='#3450b8', O='#d9806f', H='#dfe9ff')[e]
+    return dict(C=CARB[c], N='#4463d6', O='#d9806f', H='#dfe9ff')[e]
 
 
 def curve(h, bend):
@@ -176,7 +176,7 @@ def build():
     for i in range(len(el)):
         if abs(W[i, 1]) > 6.2: continue
         me = lo if el[i] == 'P' else hi
-        o = bpy.data.objects.new('a', me); col.objects.link(o); o.location = W[i]; r = RAD[el[i]] * S * (.86 if cl[i] in (0, 1) else .76)
+        o = bpy.data.objects.new('a', me); col.objects.link(o); o.location = W[i]; r = RAD[el[i]] * S * (.86 if cl[i] in (0, 1) else .76) * (1.12 if i == k else 1)
         o.scale = (r,) * 3; o.rotation_euler = rng.uniform(0, 6, 3); o.color = lin(colour(el[i], cl[i]))
     # --- molecole lontane, sfocate dalla profondità di campo
     far = mesh_sphere('lontano', 3); far.materials.append(mat_atom(-3, -21)); farP = mesh_sphere('lontanoP', 3); farP.materials.append(mat_phos(-3, -21))
@@ -187,16 +187,16 @@ def build():
     for loc, rot, sc, tint in (((-7.0, 2.6, -12), (.35, .5, .55), .85, lin('#8f7fe6')), ((7.6, -1.6, -14), (-.4, 2.1, -.35), .85, lin('#6f8fe0')), ((-1.5, -9.0, -17), (.3, 3.2, -1.25), .9, lin('#7f7fe8'))):
         e = bpy.data.objects.new('i', None); e.instance_type = 'COLLECTION'; e.instance_collection = c2; col.objects.link(e); e.location = loc; e.rotation_euler = rot; e.scale = (sc,) * 3; e.color = tint
     # --- acqua: molecole H2O sparse nel mezzo, alcune fuori fuoco vicino alla camera
-    for _ in range(52):
-        c = np.array([rng.uniform(-5, 5), rng.uniform(-5, 5), rng.uniform(-6, 3)]); q = Vector(rng.normal(size=3)).to_track_quat('Z', 'Y')
+    for _ in range(34):
+        c = np.array([rng.uniform(-5, 5), rng.uniform(-5, 5), rng.uniform(-8, .5)]); q = Vector(rng.normal(size=3)).to_track_quat('Z', 'Y')
         if math.hypot(c[0], c[1]) < 2.2 or math.hypot(c[0] + 1.7, c[1]) < 1.1: continue
-        for d, rr, h in (((0, 0, 0), 1.35, '#b9c4ff'), ((.76, .59, 0), .9, '#e8ecff'), ((-.76, .59, 0), .9, '#e8ecff')):
+        for d, rr, h in (((0, 0, 0), 1.35, '#6f78d8'), ((.76, .59, 0), .9, '#9aa2ee'), ((-.76, .59, 0), .9, '#9aa2ee')):
             o = bpy.data.objects.new('w', far); col.objects.link(o); o.location = Vector(c) + q @ Vector(d) * S; o.scale = (rr * S * .6,) * 3; o.color = lin(h)
     # --- fondale
     bpy.ops.mesh.primitive_plane_add(size=80, location=(0, 0, -24)); o = bpy.context.object; m = bpy.data.materials.new('fondo'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
     e, _ = haze(nt); out = nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(e.outputs[0], out.inputs[0]); o.data.materials.append(m)
     # --- luci
-    zl.area((-7, 7, 8), (0, 0, 0), 4, 1500, (1, .93, .84))
+    zl.area((-7, 7, 8), (0, 0, 0), 4, 1850, (1, .93, .84))
     zl.area((8, -3, -1), (0, 0, 0), 5, 900, (.45, .35, 1))
     zl.area((-7, -5, -4), (0, 0, -1), 5, 700, (1, .35, .7))
     cam = zl.camera(D); cam.data.dof.use_dof = True; cam.data.dof.focus_distance = D - 1.0; 
@@ -210,4 +210,4 @@ def post(a, x, y, w): return zl.bloom(a, w, .10, .7)
 
 
 if __name__ == '__main__':
-    zl.main(8, build, details=[(330, 500, 240)], persp=D, post=post)
+    zl.main(8, build, details=[(330, 500, 240)], spp=(28, 72, 56), persp=D, post=post)

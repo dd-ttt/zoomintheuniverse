@@ -102,7 +102,7 @@ def noise(n, cells, seed, oct=1, gain=.5):
     """Rumore liscio n×n in circa -1..1."""
     a = 0; g = 1; tot = 0; rng = np.random.default_rng(seed)
     for _ in range(oct):
-        c = int(cells) + 4; z = nzoom(rng.uniform(-1, 1, (c, c)), n / (cells) * 1.0 if cells * 1.0 < n else 1, order=3)
+        c = int(cells) + 4; z = nzoom(rng.uniform(-1, 1, (c, c)).astype(np.float32), n / (cells) * 1.0 if cells * 1.0 < n else 1, order=3)
         a = a + g * z[:n, :n]; tot += g; g *= gain; cells *= 2
     return a / tot * 1.5
 
@@ -114,7 +114,7 @@ def curve_dist(X, Y, curves):
         d = np.hypot(*np.diff(q, axis=0).T); s = np.concatenate([[0], np.cumsum(d)]); t = np.arange(0, s[-1], .012)
         p.append(np.stack([np.interp(t, s, q[:, 0]), np.interp(t, s, q[:, 1])], 1)); r.append(np.interp(t, s, w))
     p = np.vstack(p); r = np.concatenate(r); d, i = cKDTree(p).query(np.stack([X.ravel(), Y.ravel()], 1), workers=-1)
-    return d.reshape(X.shape), r[i].reshape(X.shape)
+    return d.reshape(X.shape).astype(np.float32), r[i].reshape(X.shape).astype(np.float32)
 
 
 def cells_dist(X, Y, step, seed, jitter=.42):
@@ -123,7 +123,7 @@ def cells_dist(X, Y, step, seed, jitter=.42):
     q = np.stack([gx, gy], -1).reshape(-1, 2) + rng.uniform(-jitter, jitter, (gx.size, 2)) * step
     d, i = cKDTree(q).query(np.stack([X.ravel(), Y.ravel()], 1), k=2, workers=-1)
     e = (d[:, 1] ** 2 - d[:, 0] ** 2) / (2 * np.linalg.norm(q[i[:, 0]] - q[i[:, 1]], axis=1) + 1e-9)
-    return e.reshape(X.shape), rng.uniform(0, 1, len(q))[i[:, 0]].reshape(X.shape)
+    return e.reshape(X.shape).astype(np.float32), rng.uniform(0, 1, len(q))[i[:, 0]].reshape(X.shape).astype(np.float32)
 
 
 def tex_image(nt, path, vec, color=True):
@@ -162,7 +162,7 @@ def pinnate(mid, spacing, ang0, ang1, length, rng, r0=.046):
         for k in range(int(s[-1] / spacing)):
             t0 = (k + (.5 if side > 0 else .08) + rng.uniform(-.09, .09)) * spacing
             if t0 > s[-1] - .1: break
-            p = at(t0); tg = at(min(t0 + .1, s[-1])) - p; a = math.atan2(tg[1], tg[0]); n = 90; q = [p]; w = rng.uniform(0, 6.28)
+            p = at(t0); tg = at(min(t0 + .1, s[-1])) - p; a = math.atan2(tg[1], tg[0]); n = 130; q = [p]; w = rng.uniform(0, 6.28)
             for i in range(n):
                 f = i / n; an = a + side * math.radians(ang0 + (ang1 - ang0) * f ** 1.1 + 2.5 * math.sin(f * 11 + w))
                 p = p + np.array([math.cos(an), math.sin(an)]) * length / n; q.append(p)
@@ -184,10 +184,10 @@ def pinnate(mid, spacing, ang0, ang1, length, rng, r0=.046):
 class Leaf:
     """Mappe della foglia (altezza e colore) + interrogazione dell'altezza."""
     def __init__(L, n=1700, tag='w6'):
-        rng = np.random.default_rng(66); g = np.linspace(-E, E, n); X, Y = np.meshgrid(g, g); L.n = n
+        rng = np.random.default_rng(66); g = np.linspace(-E, E, n, dtype=np.float32); X, Y = np.meshgrid(g, g); L.n = n
         wx, wy = noise(n, 22, 1, 2) * .045, noise(n, 22, 2, 2) * .045; Xw, Yw = X + wx, Y + wy
         mid = np.array([P(x, y)[:2] for x, y in ((-420, 1330), (-160, 1140), (120, 905), (325, 716), (522, 516), (702, 312), (862, 100), (975, -90))])
-        m1, m2, m3 = pinnate(mid, 1.12, 56, 24, 10.5, rng)
+        m1, m2, m3 = pinnate(mid, 1.12, 56, 24, 15, rng)
         d1, r1 = curve_dist(X, Y, m1); d2, r2 = curve_dist(X + wx * .4, Y + wy * .4, m2); d3, r3 = curve_dist(Xw, Yw, m3)
         d4, c4 = cells_dist(Xw, Yw, .155, 4); d5, _ = cells_dist(X + wx * 1.4, Y + wy * 1.4, .058, 5)
         ga = lambda d, w: np.exp(-(d / w) ** 2)
@@ -199,9 +199,9 @@ class Leaf:
         L.H = h + L.low
         # --- colore (sRGB, poi albedo)
         v1 = ga(d1, .085 * r1); v2 = ga(d2, r2 * .8); v3 = ga(d3, r3 * .9); v4 = ga(d4, .012); v5 = ga(d5, .006)
-        c = lambda s: np.array(lin(s)[:3])
-        k = np.clip(.5 + .5 * noise(n, 5, 12, 4), 0, 1)[..., None]; col = c('#1f4d12') * (1 - k) + c('#32681c') * k
-        col = col * (1 + .16 * (c4 - .5))[..., None]; halo = (.5 * ga(d1, .22) + .35 * ga(d2, .10) + .22 * ga(d3, .045))[..., None]; col = col * (1 - halo) + c('#4c7a27') * halo
+        c = lambda s: np.array(lin(s)[:3], np.float32)
+        k = np.clip(.5 + .5 * noise(n, 5, 12, 4), 0, 1)[..., None]; col = c('#174a10') * (1 - k) + c('#286519') * k
+        col = col * (1 + .16 * (c4 - .5))[..., None]; halo = (.5 * ga(d1, .22) + .35 * ga(d2, .10) + .22 * ga(d3, .045))[..., None]; col = col * (1 - halo) + c('#407725') * halo
         for v, s, w in ((v5, '#4f7f2a', .25), (v4, '#5f8f35', .55), (v3, '#749f40', .80), (v2, '#87ab50', .80), (v1, '#9bb866', .88)): col = col * (1 - (v * w)[..., None]) + c(s) * (v * w)[..., None]
         L.vein = np.clip(ga(d1, .16) + ga(d2, .07), 0, 1); sp = np.zeros((n, n)); u = n / (2 * E)                 # macchioline: vita vera, non plastica
         for x, y, r in zip(rng.uniform(-5, 5, 150), rng.uniform(-5, 5, 150), .010 + .05 * rng.power(.35, 150)): 
@@ -229,12 +229,12 @@ def leaf_material(L):
     nz = node(nt, 'TexNoise', {'Vector': tc.outputs['Object'], 'Scale': 38, 'Detail': 1}); wp = node(nt, 'VectorMath', {0: nz.outputs['Color'], 1: (.5, .5, .5)}, operation='SUBTRACT')
     ws = node(nt, 'VectorMath', {0: wp.outputs[0], 'Scale': .022}, operation='SCALE'); wv = node(nt, 'VectorMath', {0: tc.outputs['Object'], 1: ws.outputs[0]}, operation='ADD')
     fl = node(nt, 'VectorMath', {0: wv.outputs[0], 1: (1, 1, 0)}, operation='MULTIPLY')
-    ve = node(nt, 'TexVoronoi', {'Vector': fl.outputs[0], 'Scale': 34}, voronoi_dimensions='2D', feature='DISTANCE_TO_EDGE'); vc = node(nt, 'TexVoronoi', {'Vector': fl.outputs[0], 'Scale': 34}, voronoi_dimensions='2D')
+    ve = node(nt, 'TexVoronoi', {'Vector': fl.outputs[0], 'Scale': 27}, voronoi_dimensions='2D', feature='DISTANCE_TO_EDGE'); vc = node(nt, 'TexVoronoi', {'Vector': fl.outputs[0], 'Scale': 27}, voronoi_dimensions='2D')
     ce = node(nt, 'MapRange', {0: ve.outputs['Distance'], 1: 0, 2: .28, 3: 0, 4: 1}, interpolation_type='SMOOTHSTEP')
-    hs = node(nt, 'SeparateColor', {0: vc.outputs['Color']}); br = node(nt, 'MapRange', {0: hs.outputs[0], 3: .80, 4: 1.14})
-    c1 = mixc(nt, 1, col.outputs[0], br.outputs[0], 'MULTIPLY'); ed = node(nt, 'MapRange', {0: ve.outputs['Distance'], 1: 0, 2: .09, 3: .30, 4: 0})
+    hs = node(nt, 'SeparateColor', {0: vc.outputs['Color']}); br = node(nt, 'MapRange', {0: hs.outputs[0], 3: .76, 4: 1.16})
+    c1 = mixc(nt, 1, col.outputs[0], br.outputs[0], 'MULTIPLY'); ed = node(nt, 'MapRange', {0: ve.outputs['Distance'], 1: 0, 2: .10, 3: .46, 4: 0})
     c2 = mixc(nt, ed.outputs[0], c1, '#5f8f33'); nt.links.new(c2, b.inputs['Base Color'])
-    b1 = node(nt, 'Bump', {'Height': ce.outputs[0], 'Strength': .6, 'Distance': .003}); b2 = node(nt, 'Bump', {'Height': hb.outputs[0], 'Normal': b1.outputs[0], 'Strength': 1, 'Distance': L.hs})
+    b1 = node(nt, 'Bump', {'Height': ce.outputs[0], 'Strength': .8, 'Distance': .0035}); b2 = node(nt, 'Bump', {'Height': hb.outputs[0], 'Normal': b1.outputs[0], 'Strength': 1, 'Distance': L.hs})
     fine = node(nt, 'TexNoise', {'Vector': tc.outputs['Object'], 'Scale': 9, 'Detail': 5}); ro = node(nt, 'MapRange', {0: fine.outputs[0], 1: .3, 2: .7, 3: .36, 4: .56})
     nt.links.new(b2.outputs[0], b.inputs['Normal']); nt.links.new(ro.outputs[0], b.inputs['Roughness']); return m
 
@@ -244,17 +244,21 @@ def water():
     """Acqua che rifrange; per i raggi d'ombra è trasparente e concentra la luce al centro: la caustica chiara sotto ogni goccia."""
     m, b = zl.material('acqua', '#ffffff', rough=0, trans=1, ior=1.333); nt = m.node_tree; o = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
     lp = node(nt, 'LightPath'); ge = node(nt, 'NewGeometry'); d = node(nt, 'VectorMath', {0: ge.outputs['Normal'], 1: ge.outputs['Incoming']}, operation='DOT_PRODUCT'); a = node(nt, 'Math', {0: d.outputs['Value']}, operation='ABSOLUTE')
-    f = node(nt, 'MapRange', {0: a.outputs[0], 1: .72, 2: 1.0, 3: .42, 4: 3.2}, interpolation_type='SMOOTHSTEP'); q = node(nt, 'CombineColor', {0: f.outputs[0], 1: f.outputs[0], 2: f.outputs[0]}); t = node(nt, 'BsdfTransparent', {0: q.outputs[0]}); t2 = node(nt, 'BsdfTransparent')
+    f = node(nt, 'MapRange', {0: a.outputs[0], 1: .80, 2: .99, 3: .62, 4: 1.75}, interpolation_type='SMOOTHSTEP'); q = node(nt, 'CombineColor', {0: f.outputs[0], 1: f.outputs[0], 2: f.outputs[0]}); t = node(nt, 'BsdfTransparent', {0: q.outputs[0]}); t2 = node(nt, 'BsdfTransparent')
     m1 = node(nt, 'MixShader', {0: lp.outputs['Is Diffuse Ray'], 1: b.outputs[0], 2: t2.outputs[0]}); m2 = node(nt, 'MixShader', {0: lp.outputs['Is Shadow Ray'], 1: m1.outputs[0], 2: t.outputs[0]}); nt.links.new(m2.outputs[0], o.inputs[0]); return m
 
 
-def drops(L, avoid, rng):
-    """Gocce di rugiada appoggiate sulla foglia: poche grandi, moltissime minuscole (legge di potenza)."""
+def drop_meshes(rng):
     var = []; wm = water()
     for k in range(4):
         g = Geo(); a, f = rng.uniform(-.055, .055, (2, 3)), rng.uniform(0, 6.28, 3)
         def fn(v, a=a[0], f=f): th = np.arctan2(v[:, 1], v[:, 0]); w = 1 + sum(a[i] * np.cos((i + 2) * th + f[i]) for i in range(3)) * np.hypot(v[:, 0], v[:, 1]); return v * np.stack([w, w, 1 + .08 * np.clip(-v[:, 2], 0, 1)], 1)
-        g.ell((0, 0, 0), (1, 1, .74), fn=fn, seg=64); o = g.obj(f'goccia{k}', [wm], link=False); var.append(o.data)
+        g.ell((0, 0, 0), (1, 1, 1), fn=fn, seg=72); o = g.obj(f'goccia{k}', [wm], link=False); var.append(o.data)
+    return var
+
+
+def drops(L, avoid, rng, var):
+    """Gocce di rugiada appoggiate sulla foglia: poche grandi, moltissime minuscole (legge di potenza)."""
     big = [(742, 262, 47), (668, 196, 24), (815, 372, 20), (246, 640, 30), (300, 706, 15), (452, 745, 19), (812, 552, 26), (846, 602, 12), (560, 148, 16), (150, 520, 17), (512, 868, 22), (388, 640, 11), (700, 480, 10), (690, 820, 13), (196, 250, 13), (872, 480, 10)]
     pts = [(*P(x, y)[:2], r / 100) for x, y, r in big]; port = P(640, 690)
     while len(pts) < 620:
@@ -265,7 +269,10 @@ def drops(L, avoid, rng):
         pts.append((x, y, r))
     for i, (x, y, r) in enumerate(pts):
         o = bpy.data.objects.new('goccia', var[i % 4]); bpy.context.collection.objects.link(o); s = r * (1 if r > .1 else rng.uniform(.9, 1.1))
-        o.location = (x, y, float(L.at(x, y)[0]) + .40 * r); o.scale = (s, s, s * (1 if r < .3 else .86)); o.rotation_euler.z = rng.uniform(0, 6.28)
+        o.location = (x, y, float(gaussian_at(L, x, y)) + (.62 if r < .13 else .52) * r); o.scale = (s, s, s * (.88 if r < .13 else .80 if r < .3 else .68)); o.rotation_euler.z = rng.uniform(0, 6.28)
+
+
+def gaussian_at(L, x, y): return L.at(x + np.array([0, .04, -.04, 0, 0]), y + np.array([0, 0, 0, .04, -.04])).mean()
 
 
 def noise2(x, y): return math.sin(x * 1.3 + 1.7 * math.sin(y * .9)) * .5 + math.sin(y * 1.7 + 1.3 * math.sin(x * 1.1 + 2)) * .5
@@ -295,10 +302,10 @@ def shell_mat(name):
     c = mixc(nt, node(nt, 'MapRange', {0: su, 1: .004, 2: .016, 3: .9, 4: 0}).outputs[0], c, '#1c0402'); nt.links.new(c, I['Base Color'])
     v = node(nt, 'TexVoronoi', {'Vector': tc, 'Scale': 30}); pit = node(nt, 'MapRange', {0: v.outputs['Distance'], 1: .05, 2: .30, 3: 0, 4: 1}, interpolation_type='SMOOTHSTEP')
     b1 = node(nt, 'Bump', {'Height': pit.outputs[0], 'Strength': .35, 'Distance': .004}); b0 = node(nt, 'Bump', {'Height': n1.outputs[0], 'Strength': .5, 'Distance': .02, 'Normal': b1.outputs[0]})
-    nt.links.new(b0.outputs[0], I['Normal']); b2 = node(nt, 'Bump', {'Height': pit.outputs[0], 'Strength': .16, 'Distance': .004}); nt.links.new(b2.outputs[0], I['Coat Normal']); return m
+    nt.links.new(b0.outputs[0], I['Normal']); b2 = node(nt, 'Bump', {'Height': pit.outputs[0], 'Strength': .08, 'Distance': .004}); nt.links.new(b2.outputs[0], I['Coat Normal']); return m
 
 
-def ladybug(L, cx, cy, yaw, scale):
+def ladybug(L, cx, cy, yaw, scale, var):
     root = bpy.data.objects.new('Coccinella', None); bpy.context.collection.objects.link(root); bx, by, _ = P(cx, cy); z0 = float(L.at(bx, by)[0]) + .02
     root.location = (bx, by, z0); root.rotation_euler = (math.radians(3), math.radians(-2), yaw); root.scale = (scale,) * 3
     M = root.matrix_basis.copy()
@@ -309,6 +316,9 @@ def ladybug(L, cx, cy, yaw, scale):
     gap = np.clip((-y - 1.0) / .34, 0, 1) ** 2 * .02; V[:, 0] += np.sign(x) * gap          # punta posteriore appena divaricata
     spot = np.min([sdf(x, y, *s) for s in SPOTS], 0); white = np.min([sdf(x, y, sx * .37, 1.0, .20, .10) for sx in (-1, 1)], 0)
     o = mesh('Elitre', V, F, [shell_mat('elitre')], {'spot': spot, 'sut': np.where(y > .95, 9, np.abs(x)), 'white': white}); o.parent = root
+    n = np.empty(len(V) * 3, np.float32); o.data.vertices.foreach_get('normal', n); n = n.reshape(-1, 3)        # rugiada anche sulla corazza
+    for k, (dx, dy, dr) in enumerate(((-.62, .02, .075), (-.44, .52, .040), (-.80, -.42, .034), (.16, .44, .050), (.70, -.12, .058), (.10, -.52, .030), (-.20, -.86, .062), (.82, .30, .026), (-.93, .20, .022), (.42, -1.02, .026), (.30, .16, .020), (-.30, .28, .018), (-.52, -.30, .020), (.60, -.45, .018))):
+        i = np.argmin(np.hypot(x - dx, y - dy)); d = bpy.data.objects.new('goccia', var[k % 4]); bpy.context.collection.objects.link(d); d.parent = root; d.location = V[i] + n[i] * dr * .45; d.scale = (dr, dr, dr * .82); d.rotation_mode = 'QUATERNION'; d.rotation_quaternion = Vector(n[i]).to_track_quat('Z', 'Y')
     # --- pronoto nero con macchie chiare agli angoli anteriori
     V, F, rho = dome(.80, .40, .36, 2.9, 2.5, .36, nr=70, nt=360, taper=.20); x, y = V[:, 0].copy(), V[:, 1].copy()
     V[:, 1] += -.05 * np.exp(-(x / .34) ** 2) * (y > 0) * (y / .4) ** 2 + .05 * np.abs(x / .8) ** 2 * np.clip(y / .4, -1, 1) * -1 * (y < 0)
@@ -353,7 +363,7 @@ LEGS = [((.52, 1.02, .30), (1.12, 1.30, .44), (1.36, 1.66, .10), (1.44, 1.94, .0
 def aphids(L, rng):
     """Afidi (la preda): corpi a pera translucidi, sifoni, zampe sottili."""
     m, b = zl.material('afide', '#a8bd4c', rough=.34, sss=.7, sss_radius=(.8, 1, .25), sss_scale=.05, coat=.35); nt = m.node_tree; tc = node(nt, 'TexCoord').outputs['Object']; n = node(nt, 'TexNoise', {'Vector': tc, 'Scale': 5, 'Detail': 3})
-    a = node(nt, 'Attribute', attribute_name='a').outputs['Factor']; c = mixc(nt, node(nt, 'MapRange', {0: n.outputs[0], 1: .35, 2: .65}).outputs[0], '#86a436', '#c3cf68'); nt.links.new(mixc(nt, a, c, '#3a2f14'), b.inputs['Base Color'])
+    a = node(nt, 'Attribute', attribute_name='a').outputs['Factor']; c = mixc(nt, node(nt, 'MapRange', {0: n.outputs[0], 1: .35, 2: .65}).outputs[0], '#73962a', '#aebf4c'); nt.links.new(mixc(nt, a, c, '#3a2f14'), b.inputs['Base Color'])
     f = node(nt, 'TexNoise', {'Vector': tc, 'Scale': 40, 'Detail': 2}); bp = node(nt, 'Bump', {'Height': f.outputs[0], 'Strength': .25, 'Distance': .02}); nt.links.new(bp.outputs[0], b.inputs['Normal']); ey, _ = zl.material('occhio_afide', '#2a0805', rough=.2, coat=1)
     out = []
     for k in range(3):
@@ -383,10 +393,10 @@ def trichomes(L, avoid, rng, n=2600):
 def build():
     s = zl.reset(6); rng = np.random.default_rng(606); hdri('forest', .45, (0, 0, 120))
     L = Leaf(); L.obj(leaf_material(L))
-    C = P(378, 372); ladybug(L, 378, 372, math.radians(-38), .93)
+    C = P(378, 372); var = drop_meshes(rng); ladybug(L, 378, 372, math.radians(-38), .93, var)
     avoid = [(C[0], C[1], 1.55), (C[0] + .95, C[1] + 1.15, .85)]
-    aphids(L, rng); avoid += [(*P(774, 446)[:2], .85), (*P(615, 838)[:2], .5)]; drops(L, avoid, rng); trichomes(L, avoid, rng)
-    zl.sun((-1, .85, 1.25), 4.4, 2.0, (1, .95, .86))
+    aphids(L, rng); avoid += [(*P(774, 446)[:2], .85), (*P(615, 838)[:2], .5)]; drops(L, avoid, rng, var); trichomes(L, avoid, rng)
+    zl.sun((-1, .85, 1.25), 3.7, 4.5, (1, .95, .86)); zl.area((-6.2, 6.6, 9.4), (0, 0, 0), 2.6, 620, (1, .97, .92))
     zl.camera(persp=22)
 
 

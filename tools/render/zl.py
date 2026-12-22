@@ -14,6 +14,7 @@ Comandi:
     python wN.py zoom X Y W         → OUT/wN_zoom.png      (un ritaglio qualsiasi, per controllare)
     python wN.py final              → tutte le immagini del sito in img/: N.webp (intero, 2600 px), N-s.webp (miniatura),
                                       N-tRC.webp (4×4 tasselli nitidi, 5200 px in totale), N-dK.webp (primi piani dei portali)
+    python wN.py medio [base|K]     → come final ma più veloce: intero a 2600 px senza tasselli, primi piani a 1400 px
     python wN.py final base|K       → solo l'intero con i tasselli, oppure solo il primo piano K
 """
 import sys, os, math, fcntl, time, random
@@ -228,10 +229,13 @@ def main(n, build=None, details=(), image=None, persp=None, post=None, spp=(28, 
     if args[0] == 'preview' and len(args) == 1: png(shot(500, 500, 1000, px[0], spp[0]), f'w{n}.png')
     elif args[0] == 'preview': k = int(args[1]); png(shot(*details[k], 600, spp[0]), f'w{n}_d{k}.png')
     elif args[0] == 'zoom': png(shot(*map(float, args[1:4]), 600, spp[0]), f'w{n}_zoom.png')
-    elif args[0] == 'final':
+    elif args[0] in ('final', 'medio'):
+        medio = args[0] == 'medio'
+        if medio: spp, px = (28, 48, 40), (700, 2600, 1400)
         d = os.path.join(ROOT, 'img'); os.makedirs(d, exist_ok=True); only = args[1] if len(args) > 1 else ''
         if only in ('', 'base'):
-            a = shot(500, 500, 1000, px[1], spp[1]).astype(np.float32); _tiles(a, n, d, q - 4)
+            a = shot(500, 500, 1000, px[1], spp[1]).astype(np.float32)
+            if not medio: _tiles(a, n, d, q - 4)
             im = Image.fromarray((a * 255).round().astype(np.uint8)); del a
             for p, name, qq in ((2600, f'{n}.webp', q), (400, f'{n}-s.webp', 80)):
                 _save(np.asarray(im.resize((p, p), Image.LANCZOS), np.float32) / 255, f'{d}/{name}', .405, .495, qq)

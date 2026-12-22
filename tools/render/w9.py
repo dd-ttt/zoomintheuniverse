@@ -52,8 +52,8 @@ def tex3(X, Y, Z, scale):
     return map_coordinates(_v, [np.asarray(c, np.float32).ravel() for c in q], order=1, mode='grid-wrap').reshape(X.shape)
 
 
-RP = np.array([[.004, .02, .22], [.02, .16, .95], [.10, .55, 1.25], [.75, 1.05, 1.3]])          # fase +: indaco → azzurro → bianco
-RN = np.array([[.05, .004, .20], [.30, .03, .85], [.85, .22, 1.10], [1.25, .85, 1.2]])          # fase −: viola → magenta → bianco rosato
+RP = np.array([[.004, .02, .22], [.02, .16, .95], [.10, .55, 1.25], [.58, .98, 1.5]])          # fase +: indaco → azzurro → bianco
+RN = np.array([[.05, .004, .20], [.30, .03, .85], [.85, .22, 1.10], [1.12, .66, 1.45]])          # fase −: viola → magenta → bianco rosato
 def ramp(t, R):
     t = np.clip(t, 0, .999) * 3; i = t.astype(int); f = (t - i)[..., None]; return R[i] * (1 - f) + R[i + 1] * f
 
@@ -137,7 +137,7 @@ def image(x, y, w, px):
     lay = np.zeros_like(l); splat(lay, cx[k], cy[k], np.maximum(s[k] * u, .42), am[k] * np.minimum(1, (s[k] * u / .42) ** 2) ** .6, hu_[k]); l = l + lay
     # --- nucleo
     r = R
-    l += (1.6 * np.exp(-(r / 3.2) ** 2) + .55 * np.exp(-(r / 8) ** 2))[..., None] * np.array([1, .84, .72]) + (.085 * np.exp(-(r / 24) ** 2))[..., None] * np.array([.55, .38, 1.])
+    l += (1.6 * np.exp(-(r / 3.2) ** 2) + .55 * np.exp(-(r / 8) ** 2))[..., None] * np.array([1, .88, .98]) + (.085 * np.exp(-(r / 24) ** 2))[..., None] * np.array([.55, .38, 1.])
     l += (.030 * np.exp(-(r / 300) ** 2) * edge * hole)[..., None] * np.array([.12, .3, 1.])       # alone lontanissimo (stati s)
     l = l + BGC
     m = l.max(2, keepdims=True); l = l + .12 * np.clip(m - .6, 0, None)          # le alte luci tendono al bianco

@@ -24,11 +24,11 @@ def irid(g, col, k=.35, scale=1.3):
     n = g.noise(g.pos(), scale, 2); c = g.mix(g.rng(n, .35, .52), '#6fb4ff', '#9ff0e0'); c = g.mix(g.rng(n, .52, .68), c, '#ffd99a'); return g.mix(k, col, c)
 
 
-def glass(name, col=SIL, core=.012, edge=.8, p=2.6, tint=.985, shine=.7, ir=.3, grain=0.):
+def glass(name, col=SIL, core=.012, edge=.8, p=2.6, tint=.985, shine=.7, ir=.3, grain=0., sp=90.):
     """Involucro trasparente: quasi nero di fronte, brillante di taglio."""
     m, _ = zl.material(name); g = G(m); k = g.math('ADD', core, g.math('MULTIPLY', g.math('POWER', g.facing(), p), edge)); k = g.math('MULTIPLY', k, lit(g))
     if grain: k = g.math('MULTIPLY', k, g.rng(g.noise(g.obj(), grain, 5, .65), .3, .7, .45, 1.5))
-    k = g.math('ADD', k, g.math('MULTIPLY', spec(g, 90.), shine)); g.out(g.adds(g.clear((tint, tint, tint, 1)), g.emit(irid(g, col, ir), k))); return m
+    k = g.math('ADD', k, g.math('MULTIPLY', spec(g, sp), shine)); g.out(g.adds(g.clear((tint, tint, tint, 1)), g.emit(irid(g, col, ir), k))); return m
 
 
 def line(name, col=SIL, k=.5, ir=.4, a=.8):
@@ -171,8 +171,8 @@ def remeshed(parts, mat, vox=.014, it=8, name='rm'):
 
 
 def ceratium(rng, M):
-    V, F = ico(5); body = [(V * np.array([.30, .27, .15]), F), (V * np.array([.22, .20, .12]) + np.array([0, .16, 0]), F), (V * np.array([.2, .16, .12]) + np.array([-.05, -.15, 0]), F)]; t = np.linspace(0, 1, 40); cap = lambda r: r * np.sqrt(np.clip(1.0001 - t ** 30, 0, 1))
-    horns = [tube(np.c_[.02 * np.sin(t * 3), .12 + 1.0 * t, 0 * t], cap(.135 * (1 - t) ** 1.7 + .024), 14), tube(np.c_[.17 + .34 * np.sin(t * 1.5), -.12 - .42 * t + .55 * t ** 2.2, .02 * t], cap(.095 * (1 - t) ** 1.2 + .020), 14), tube(np.c_[-.15 - .40 * np.sin(t * 1.5), -.14 - .50 * t + .62 * t ** 2.1, -.02 * t], cap(.105 * (1 - t) ** 1.2 + .020), 14)]
+    V, F = ico(5); body = [(V * np.array([.27, .24, .15]), F), (V * np.array([.22, .20, .12]) + np.array([0, .16, 0]), F), (V * np.array([.2, .16, .12]) + np.array([-.05, -.15, 0]), F)]; t = np.linspace(0, 1, 40); cap = lambda r: r * np.sqrt(np.clip(1.0001 - t ** 30, 0, 1))
+    horns = [tube(np.c_[.03 * np.sin(t * 3), .10 + 1.12 * t, 0 * t], cap(.17 * (1 - t) ** 2.4 + .026 - .008 * t), 14), tube(np.c_[.14 + .40 * np.sin(t * 1.75), -.16 - .30 * np.sin(np.clip(t * 2.6, 0, 1.57)) * (1 - t * .3) + .98 * t ** 2.0, .02 * t], cap(.10 * (1 - t) ** 1.5 + .022 - .006 * t), 14), tube(np.c_[-.12 - .47 * np.sin(t * 1.75), -.18 - .36 * np.sin(np.clip(t * 2.6, 0, 1.57)) * (1 - t * .3) + 1.02 * t ** 2.1, -.02 * t], cap(.115 * (1 - t) ** 1.5 + .022 - .006 * t), 14)]
     a = np.arange(80) * 2 * math.pi / 80; o = [remeshed(body + horns, M['theca'])]; g_ = [tube(np.c_[.325 * np.cos(a), .02 + e + .02 * np.sin(a) + .035 * np.cos(a), .175 * np.sin(a)], .010, 6, True) for e in (-.035, .035)]; o.append(mesh('cing', *join(g_), M['line4']))
     fl = np.linspace(0, 1, 80); o.append(mesh('flag', *tube(np.c_[.05 + .22 * fl + .03 * np.sin(fl * 22) * fl, -.15 - 1.0 * fl + .04 * np.cos(fl * 19) * fl, .12 + 0 * fl], .0032, 5), M['faint2'])); q = []
     while len(q) < 46:
@@ -195,14 +195,17 @@ def copepod(rng, M):
         for i, (an, L) in enumerate(((.02, .62), (.10, .50), (.24, .34), (-.10, .30), (.55, .16))):   # setole piumose
             u = np.linspace(0, 1, 40); base = np.array([xe - .165, e * .06, 0]); d = np.array([-math.cos(an), e * math.sin(an), 0]); c = base + np.outer(u * L, d) + np.outer(u ** 2 * .05 * e, [0, 1, 0]); hair.append(tube(c, .0060 * (1 - u) + .0012, 5))
             for j in range(4, 38): n = np.array([-d[1], d[0], 0]); l = .055 * (1 - u[j]) ** .5; hair += [tube(np.array([c[j], c[j] + d * l * .7 + q * n * l]), .0011, 3) for q in (-1, 1)]
-        u = np.linspace(0, 1, 90); L = 1.12; A = 1.15 + 1.15 * u ** 1.3; dx, dy = np.cos(A), np.sin(A); c = np.stack([.50 + np.cumsum(dx) * L / 90, e * (.13 + np.cumsum(dy) * L / 90), .02 + .05 * np.sin(u * 3)], 1)      # antenne segmentate
+        u = np.linspace(0, 1, 90); L = 1.30; A = 1.05 + 1.35 * u ** 1.2; dx, dy = np.cos(A), np.sin(A); c = np.stack([.50 + np.cumsum(dx) * L / 90, e * (.13 + np.cumsum(dy) * L / 90), .02 + .05 * np.sin(u * 3)], 1)      # antenne segmentate
         r = (.034 * (1 - u) ** .8 + .006) * (1 - .22 * np.exp(-((u * 17 % 1 - .5) / .12) ** 2)); limbs.append(tube(c, r, 12))
         for j in range(3, 90, 4):
             for q in (1, -.6): n = np.array([-(-dy[j]) * 1, -dx[j] * e, 0]) * q; d = np.array([dx[j], e * dy[j], 0]); l = rng.uniform(.08, .17) * (1 if q > 0 else .6); w = np.linspace(0, 1, 8)[:, None]; hair.append(tube(c[j] + n * l * w + d * l * .7 * w ** 2 + np.array([0, 0, rng.normal(0, .04)]) * w, .0024 * (1 - w[:, 0]) + .0008, 4))
         for i in range(5):                                                                 # zampe natatorie, sotto il corpo
-            x0 = .32 - .14 * i; w = np.linspace(0, 1, 14); c = np.c_[x0 - .20 * w, e * (.12 + .26 * np.sin(w * 1.9)), -.16 - .04 * w]; limbs.append(tube(c, .028 * (1 - w) + .006, 8)); hair += [tube(np.array([c[k], c[k] + np.array([-.13 - .03 * rng.uniform(), e * .05, 0])]), .0016, 3) for k in range(6, 14)]
+            x0 = .32 - .14 * i; w = np.linspace(0, 1, 14); c = np.c_[x0 - .26 * w, e * (.14 + .19 * np.sin(w * 1.8)), -.16 - .04 * w]; limbs.append(tube(c, .028 * (1 - w) + .006, 8)); hair += [tube(np.array([c[k], c[k] + np.array([-.13 - .03 * rng.uniform(), e * .05, 0])]), .0016, 3) for k in range(6, 14)]
         c = np.array([.56, 0, .03]) + np.outer(np.linspace(0, 1, 20), [.16, e * .15, 0]) + np.outer(np.sin(np.linspace(0, 3, 20)) * .02, [1, 0, 0]); limbs.append(tube(c, np.linspace(.022, .006, 20), 8))
-        V, F = ico(3); q = rng.normal(size=(60, 3)); q /= np.linalg.norm(q, axis=1, keepdims=True); q = q * np.array([.23, .088, .08]) * rng.uniform(.6, 1, (60, 1)); q = np.c_[q[:, 0], q[:, 1], q[:, 2]]; rot = .30 * e; q = np.c_[q[:, 0] * math.cos(rot) + q[:, 1] * math.sin(rot), -q[:, 0] * math.sin(rot) + q[:, 1] * math.cos(rot), q[:, 2]] + np.array([-.68, e * .235, 0]); o.append(scatter(mesh('egg', V, F, M['egg']), q, .042, None, rng))
+        V, F = ico(3); q = rng.normal(size=(400, 3)); q /= np.linalg.norm(q, axis=1, keepdims=True); q = q * np.array([.26, .098, .085]) * rng.uniform(.5, 1, (400, 1)); keep = []
+        for w in q:
+            if all(np.linalg.norm(w - z) > .066 for z in keep): keep.append(w)
+        q = np.array(keep); q = np.c_[q[:, 0], q[:, 1], q[:, 2]]; rot = .30 * e; q = np.c_[q[:, 0] * math.cos(rot) + q[:, 1] * math.sin(rot), -q[:, 0] * math.sin(rot) + q[:, 1] * math.cos(rot), q[:, 2]] + np.array([-.68, e * .235, 0]); o.append(scatter(mesh('egg', V, F, M['egg']), q, .040, None, rng))
     V, F = ico(5); gut = V * np.array([.40, .075, .06]); gut[:, 1] *= 1 + .5 * np.exp(-((V[:, 0] - .5) / .3) ** 2); gut += np.array([.02, 0, 0]) + .012 * np.stack([noise3(V * 4, i) for i in (1, 2, 3)], 1); o += [mesh('hair', *join(hair), M['hair']), mesh('limb', *join(limbs), M['chitin2']), mesh('gut', gut, F, M['gut'])]
     for e in (-1, 1): o.append(mesh('oil', V * np.array([.24, .05, .04]) * (1 + .1 * noise3(V * 2, 9))[:, None] + np.array([.0, e * .135, .03]), F, M['oil'])); mus = [tube(np.array([[.45, e * (.05 + .035 * k), .06], [-.30, e * (.03 + .030 * k), .05]]), .0050, 5) for k in range(5)]; o.append(mesh('mus', *join(mus), M['faint']))
     V, F = ico(4); o.append(mesh('eye', V * np.array([.034, .042, .03]) + np.array([.545, 0, .12]), F, M['eye'])); return o
@@ -210,8 +213,8 @@ def copepod(rng, M):
 
 # ---------------------------------------------------------------- alga verde (Eremosphaera): parete, guaina, centinaia di cloroplasti
 def alga(rng, M, R=.75):
-    m, b = zl.material('alcore', '#1d4214', rough=.8); g = G(m); g.put(b.inputs['Base Color'], g.mix(g.noise(g.pos(), 4, 5), '#16380f', '#33661f')); g.out(b.outputs[0]); V, F = ico(6); o = [mesh('core', V * R * .80 * (1 + .03 * noise3(V * 5, 3))[:, None], F, m)]
-    m, b = zl.material('alchl', '#3c7a26', rough=.42, coat=.25); g = G(m); r = g.rand(); c = g.mix(r, '#2c6a1c', '#5d9a30'); c = g.mix(g.rng(g.noise(g.pos(), 40, 3), .45, .7), c, '#86bb4c'); g.put(b.inputs['Base Color'], c); g.put(b.inputs['Normal'], g.bump(g.noise(g.obj(), 3.5, 4), .5, .2))
+    m, b = zl.material('alcore', '#1d4214', rough=.8); g = G(m); g.put(b.inputs['Base Color'], g.mix(g.noise(g.pos(), 4, 5), '#235416', '#457f2a')); g.out(b.outputs[0]); V, F = ico(6); o = [mesh('core', V * R * .80 * (1 + .03 * noise3(V * 5, 3))[:, None], F, m)]
+    m, b = zl.material('alchl', '#3c7a26', rough=.42, coat=.25); g = G(m); r = g.rand(); c = g.mix(r, '#3a8424', '#74b43c'); c = g.mix(g.rng(g.noise(g.pos(), 40, 3), .45, .7), c, '#a4d860'); g.put(b.inputs['Base Color'], c); g.put(b.inputs['Normal'], g.bump(g.noise(g.obj(), 3.5, 4), .5, .2))
     g.put(b.inputs['Emission Color'], '#a8e858'); g.put(b.inputs['Emission Strength'], g.math('ADD', .015, g.math('MULTIPLY', g.math('POWER', g.facing(), 2.), .22))); g.out(b.outputs[0]); pts, nr = [], []; n = 1500; i = np.arange(n) + .5; ph = np.arccos(1 - 2 * i / n); th = math.pi * (1 + 5 ** .5) * i; u = np.stack([np.cos(th) * np.sin(ph), np.sin(th) * np.sin(ph), np.cos(ph)], 1); u = u[u[:, 2] > -.25]
     u += rng.normal(0, .028, u.shape); u /= np.linalg.norm(u, axis=1, keepdims=True); p = u * R * rng.uniform(.80, .90, (len(u), 1)); v, f = ico(3); sz = rng.uniform(.022, .040, len(p))
     for k in range(5): s = slice(k, None, 5); w = v * np.array([1, rng.uniform(.6, .9), .55]) * (1 + .2 * noise3(v * 1.6 + 7 * k, 4))[:, None]; o.append(scatter(mesh('ac', w, f, m), p[s], sz[s], u[s] + rng.normal(0, .35, u[s].shape), rng))
@@ -225,13 +228,13 @@ def build():
     s = zl.reset(13); rng = np.random.default_rng(13); c = s.cycles; c.max_bounces = 2; c.diffuse_bounces = c.glossy_bounces = c.transmission_bounces = 1; c.transparent_max_bounces = 48; s.view_settings.look = 'AgX - Medium High Contrast'
     zl.world_color('#0b4a48', .35); cam = zl.camera(D); d = cam.data; d.dof.use_dof = True; d.dof.focus_distance = D - .1; f = d.dof.driver_add('aperture_fstop').driver; v = f.variables.new(); v.name = 'l'; v.targets[0].id_type = 'CAMERA'; v.targets[0].id = d; v.targets[0].data_path = 'lens'; f.expression = 'l/1000/(2*.16)'
     m, _ = zl.material('bg'); g = G(m); r = g.vec('LENGTH', g.vec('SUBTRACT', g.pos(), (-.8, .8, -9))); r = g.math('ADD', r, g.math('MULTIPLY', g.noise(g.pos(), .28, 3), 2.)); g.out(g.emit(g.mix(g.rng(r, .5, 8.), '#0a5560', '#08333c'))); mesh('bg', [(-30, -30, -9), (30, -30, -9), (30, 30, -9), (-30, 30, -9)], [(0, 1, 2, 3)], m)
-    M = dict(glass=glass('glass', edge=.75, core=.016), glass2=glass('glass2', edge=.9, core=.10, p=1.5), line=line('line'), line2=line('line2', '#e8c890', .28, .3), line3=line('line3', '#c8ecff', .42, .25, .75), line4=line('line4', '#ffdca0', .5, .1), hair=line('hair', '#cfeee8', .40, .1, .7), faint=line('faint', '#a8dce8', .20, .1, .45), faint2=line('faint2', '#ffe8c0', .30, .1, .6), amberline=line('amberline', '#ffc870', .7, .1),
-             gold=pigment('gold', '#7a4c0c', '#e8ac3c', .62), gold2=pigment('gold2', '#8a4a0c', '#f0a840', .60, .8), amber=pigment('amber', '#8a5a10', '#d8b050', .5), amber2=pigment('amber2', '#a03c0a', '#ffb450', .70, .92, 7), oil=pigment('oil', '#ffb84a', '#fff0b8', .55, .7, 3), egg=pigment('egg', '#2f6a78', '#9ad8d8', .45, .7, 5), gut=pigment('gut', '#5a6a10', '#d0a028', .55, .8, 7), eye=pigment('eye', '#c01010', '#ff4a28', 1.1, 1., 8),
-             chitin=glass('chitin', '#cfe6dc', .040, .85, 2.0, .975, .8, .12, 7.), chitin2=glass('chitin2', '#d8ece0', .11, .75, 1.6, .97, .6, .1, 12.), pyr=pigment('pyr', '#a8d060', '#eaffb0', .5, .8), gwall=glass('gwall', '#a4f060', .004, .85, 3.6, .99, .35, .0), sheath=glass('sheath', '#7ad868', .003, .16, 2.2, 1., .0, .0), gfaint=line('gfaint', '#b8f088', .24, .0, .5))
+    M = dict(glass=glass('glass', edge=1.15, core=.008), glass2=glass('glass2', edge=.9, core=.10, p=1.5), line=line('line', '#b4e4ff', .72), line2=line('line2', '#e8c890', .28, .3), line3=line('line3', '#d4f0ff', .60, .25, .85), line4=line('line4', '#ffdca0', .5, .1), hair=line('hair', '#dcf6ee', .60, .1, .8), faint=line('faint', '#a8dce8', .20, .1, .45), faint2=line('faint2', '#ffe8c0', .30, .1, .6), amberline=line('amberline', '#ffc870', .7, .1),
+             gold=pigment('gold', '#6a3a02', '#f09a10', .85, .95), gold2=pigment('gold2', '#7a3a04', '#f59a1c', .85, .92), amber=pigment('amber', '#5a4a04', '#d8a81c', .7, .92), amber2=pigment('amber2', '#8a2a02', '#ff9a24', .95, .97, 7), oil=pigment('oil', '#ffb84a', '#fff0b8', .55, .7, 3), egg=pigment('egg', '#2a7a80', '#a8f0e0', .75, .92, 5, .6), gut=pigment('gut', '#5a6a10', '#d0a028', .55, .8, 7), eye=pigment('eye', '#c01010', '#ff4a28', 1.1, 1., 8),
+             chitin=glass('chitin', '#cfe6dc', .040, .85, 2.0, .975, .8, .12, 7.), chitin2=glass('chitin2', '#d8ece0', .11, .75, 1.6, .97, .6, .1, 12.), pyr=pigment('pyr', '#a8d060', '#eaffb0', .5, .8), gwall=glass('gwall', '#9cec58', .004, .62, 4.6, .99, .5, .0, 9., 700.), sheath=glass('sheath', '#6ad070', .002, .20, 2.6, 1., .0, .0, 3.), gfaint=line('gfaint', '#c8ff98', .5, .0, .7))
     m, _ = zl.material('theca'); g = G(m); o = g.obj(); e = g.rng(g.vor(o, 5.5, 'DISTANCE_TO_EDGE'), .05, .0); e2 = g.rng(g.vor(o, 30, 'DISTANCE_TO_EDGE'), .12, .0); k = g.math('ADD', .05, g.math('MULTIPLY', g.math('POWER', g.facing(), 1.8), .8)); k = g.math('ADD', k, g.math('ADD', g.math('MULTIPLY', e, .22), g.math('MULTIPLY', e2, .10))); k = g.math('ADD', g.math('MULTIPLY', k, lit(g)), g.math('MULTIPLY', spec(g, 60.), .5)); g.out(g.adds(g.clear('#f0ead8'), g.emit('#f2c67c', k))); M['theca'] = m
     A = math.radians
     group(coscinodiscus(rng, M), P(248, 262, -.1), (.16, .20, .3)); group(arachnoidiscus(rng, M), P(772, 612, -.1), (-.20, .16, 1.)); group(actinoptychus(rng, M), P(338, 772, -.1), (.18, -.12, .2))
-    group(copepod(rng, M), P(478, 222, .1), (0, .05, A(24)), .95); group(radiolarian(rng, M), P(792, 372, 0), (.3, .5, .2), .92); group(ceratium(rng, M), P(190, 455, 0), (.15, .1, A(18)), .98)
+    group(copepod(rng, M), P(462, 226, .1), (0, .05, A(22)), 1.12); group(radiolarian(rng, M), P(792, 372, 0), (.3, .5, .2), .92); group(ceratium(rng, M), P(190, 455, 0), (.15, .1, A(18)), .98)
     group(pennate(rng, M, .98, .20), P(690, 198, .1), (.25, .05, A(-27))); group(pennate(rng, M, 1.0, .155, 'gyro', .13), P(212, 640, .0), (.2, -.08, A(38))); group(pennate(rng, M, .60, .135, 'pinnularia', 0, .034), P(700, 800, .0), (.3, .05, A(62)))
     group(chaetoceros(rng, M), P(540, 745, .1), (.15, .1, A(10)), .9); group(asterionella(rng, M), P(345, 632, -.2), (.3, -.2, .3), .9); group(asterionella(rng, M, 8, .4), P(612, 330, -2.6), (.5, .3, .1), .8); group(pennate(rng, M, .5, .085), P(640, 500, -1.6), (.4, .1, A(80))); group(pennate(rng, M, .45, .075), P(345, 395, -2.2), (.1, .3, A(-50)))
     group(alga(rng, M), C0)
@@ -239,9 +242,9 @@ def build():
         v, f = ico(5); q = rng.normal(size=(14, 3)); q *= (r * .55 / np.linalg.norm(q, axis=1, keepdims=True)) * rng.uniform(.4, 1, (14, 1)); group([mesh('sph', v * r, f, M['glass'])] + blobs(rng, q, r * .24, pigment('grn', '#3a7a1c', '#a8d848', .5), .8, n=3), P(x, y, z))
     # neve marina: puntini e filamenti, quasi tutti fuori fuoco
     n = 1500; z = np.concatenate([rng.uniform(-7, 1.2, n - 26), rng.uniform(3., 6.5, 26)]); k = (D - z) / D; a, r = rng.uniform(0, 2 * math.pi, n), 5.4 * np.sqrt(rng.uniform(size=n)); q = np.c_[r * np.cos(a) * k, r * np.sin(a) * k, z]; q = q[(np.hypot(q[:, 0] / k - C0[0], q[:, 1] / k - C0[1]) > 1.05) | (z < -2)]
-    v, f = ico(2); mp, _ = zl.material('snow'); g = G(mp); g.out(g.emit(g.mix(g.rand(), '#4ab0b0', '#e8f0d0'), g.math('MULTIPLY', g.math('POWER', g.rand(), 3.), 1.1))); scatter(mesh('snow', v, f, mp), q, .005 + .017 * rng.uniform(size=len(q)) ** 3, None, rng); parts = []
+    v, f = ico(2); mp, _ = zl.material('snow'); g = G(mp); g.out(g.adds(g.clear(), g.emit(g.mix(g.rand(), '#4ab0b0', '#e8f0d0'), g.math('ADD', .02, g.math('MULTIPLY', g.math('POWER', g.rand(), 3.), .9))))); scatter(mesh('snow', v, f, mp), q, .005 + .017 * rng.uniform(size=len(q)) ** 3, None, rng); parts = []
     for i in range(26): z = rng.uniform(-5, -.5); a, r = rng.uniform(0, 6.28), 4.6 * math.sqrt(rng.uniform()); t = np.linspace(0, 1, 30); L = rng.uniform(.15, .5); w = np.cumsum(rng.normal(0, .25, 30)) + rng.uniform(0, 6.28); parts.append(tube(np.c_[r * math.cos(a) + np.cumsum(np.cos(w)) * L / 30, r * math.sin(a) + np.cumsum(np.sin(w)) * L / 30, z + 0 * t], .003, 4))
-    mesh('fib', *join(parts), M['faint']); zl.area((-6, 6.5, 7), tuple(C0), 3, 620, (.95, 1, .9)); zl.area((5, -5, -3), tuple(C0), 4, 420, (.6, 1, .8))
+    mesh('fib', *join(parts), M['faint']); zl.area((-6, 6.5, 7), tuple(C0), 3, 1000, (.95, 1, .9)); zl.area((5, -5, -3), tuple(C0), 4, 420, (.6, 1, .8))
 
 
 def post(a, x, y, w): return zl.bloom(a, w, .16, .55, (2, 7, 24))

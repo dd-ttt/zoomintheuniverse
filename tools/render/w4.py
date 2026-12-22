@@ -1,6 +1,6 @@
 """4 — Paese europeo visto dal drone: strade, tetti di tegole, giardini, parco con laghetto, campi attorno.
 Tutto procedurale: la pianta (strade → case → particelle) è calcolata in numpy, il suolo è dipinto in numpy, il resto è geometria istanziata."""
-import math, os, random
+import math, os, random, gc, ctypes
 import numpy as np
 from scipy import ndimage as nd
 from PIL import Image, ImageDraw
@@ -56,12 +56,19 @@ def band(p, w, v=255):
     p = np.asarray(p, float); return ('P', [tuple(q) for q in np.vstack([offset(p, w / 2), offset(p, -w / 2)[::-1]])], v)
 
 
+def trim():
+    """restituisce al sistema la memoria dei calcoli intermedi"""
+    gc.collect()
+    try: ctypes.CDLL('libc.so.6').malloc_trim(0)
+    except OSError: pass
+
+
 low = lambda items: raster(items, A0, A0, AW, AW)
 LAT = {}
 
 
 def noise(X, Y, size, seed):
-    if seed not in LAT: LAT[seed] = nd.spline_filter(np.random.default_rng(seed).uniform(-1, 1, (64, 64)).astype(np.float32), 3, mode='grid-wrap')
+    if seed not in LAT: LAT[seed] = nd.spline_filter(np.random.default_rng(seed).uniform(-1, 1, (256, 256)).astype(np.float32), 3, mode='grid-wrap')
     return nd.map_coordinates(LAT[seed], [Y / size, X / size], order=3, mode='grid-wrap', prefilter=False) * 1.4
 
 
@@ -151,7 +158,9 @@ def plan():
     G.update(lab=lab, foot=foot, dh=d, drv=drv, free=free, rad=rad, xx=xx, yy=yy); par = low([('P', PARK)]) > 0; G['park'] = par
     # campi: Voronoi a lati dritti
     f = np.random.default_rng(12); n = 30; a = np.arange(n) / n * 2 * np.pi * 2 + f.uniform(-.15, .15, n); q = np.where(np.arange(n) < n // 2, 440, 590) + f.uniform(-45, 45, n); fx, fy = 500 + q * np.cos(a), 500 + q * np.sin(a)
-    D = np.stack([np.hypot(xx - u, yy - v) for u, v in zip(fx, fy)]).astype(np.float32); G['field'] = D.argmin(0); D.partition(1, 0); G['fedge'] = D[1] - D[0]; G['nf'] = n
+    d1, d2, w1 = np.full_like(xx, 1e9, np.float32), np.full_like(xx, 1e9, np.float32), np.zeros_like(xx, np.int32)
+    for i, (u, v) in enumerate(zip(fx, fy)): q = np.hypot(xx - u, yy - v).astype(np.float32); k = q < d1; d2 = np.where(k, d1, np.minimum(d2, q)); w1[k] = i; d1 = np.minimum(d1, q)
+    G['field'], G['fedge'], G['nf'] = w1, d2 - d1, n
     G['dA'] = np.minimum.reduce([nd.distance_transform_edt(low([('L', [tuple(v) for v in p], 1)]) == 0) - w / 2 for _, w, _, p in roads]).astype(np.float32)       # <0 dentro la carreggiata
     G['dC'] = np.minimum.reduce([nd.distance_transform_edt(low([('L', [tuple(v) for v in p], 1)]) == 0) for _, w, _, p in roads[:3]]).astype(np.float32)
     # siepi e muretti: confini fra particelle
@@ -210,39 +219,39 @@ def ground(x0, y0, w, n):
     cs, sn = math.cos(ca), math.sin(ca); lc = lambda pts: [(cx + a * cs - b * sn, cy + a * sn + b * cs) for a, b in pts]; q1, q2 = 30, 13.6
     for pl in ([(-q1, -q2), (q1, -q2), (q1, q2), (-q1, q2), (-q1, -q2)], [(-q1, -10.4), (q1, -10.4)], [(-q1, 10.4), (q1, 10.4)], [(-16, -10.4), (-16, 10.4)], [(16, -10.4), (16, 10.4)], [(-16, 0), (16, 0)]): st.append(('L', lc(pl), .55))
     M['mark'] = np.maximum(M['mark'], ras(st))
-    rng = np.random.default_rng(8); nl = len(G['houses']) + 2; tint, mang, mper, mstr = rng.uniform(-1, 1, nl), rng.uniform(0, np.pi, nl), rng.uniform(5, 9, nl), rng.random(nl) ** 2
-    nf = G['nf']; ftype, fang, ftin = rng.permutation(np.arange(nf) % 5), rng.uniform(0, np.pi, nf), rng.uniform(-1, 1, nf)
+    rng = np.random.default_rng(8); nl = len(G['houses']) + 2; tint, mang, mper, mstr = rng.uniform(-1, 1, nl), rng.uniform(0, np.pi, nl), rng.uniform(5, 9, nl), rng.random(nl) ** 2; tint[1] = -.15; mstr[1] = .5
+    nf = G['nf']; ftype, fang, ftin = rng.permutation(np.arange(nf) % 5), rng.uniform(0, np.pi, nf), rng.uniform(-1, 1, nf); G['ftype'] = ftype
     C8, B8 = np.empty((n, n, 3), np.uint8), np.empty((n, n), np.uint8); g = (np.arange(n) + .5) / n * w; st = 256
     for r0 in range(0, n, st):
         X, Y = np.meshgrid((x0 + g).astype(np.float32), (y0 + g[r0:r0 + st]).astype(np.float32)); k = {a: b[r0:r0 + st].astype(np.float32) / 255 for a, b in M.items()}
         jx, jy = X + 1.2 * noise(X, Y, 3, 70), Y + 1.2 * noise(X, Y, 3, 71); ij = [np.clip(jy - A0, 0, AW - 1), np.clip(jx - A0, 0, AW - 1)]; I = tuple(a.astype(int) for a in ij); S = lambda A: nd.map_coordinates(A.astype(np.float32), [ij[0] - .5, ij[1] - .5], order=1, mode='nearest')
-        lab, fld = G['lab'][I], G['field'][I]; n1, n2, n3, n4 = fbm(X, Y, 120, 1), fbm(X, Y, 28, 11), fbm(X, Y, 6, 21, 3), noise(X, Y, .9, 31)
+        lab, fld = G['lab'][I], G['field'][I]; n1, n2, n3, n4 = fbm(X, Y, 120, 1), fbm(X, Y, 28, 11), fbm(X, Y, 6, 21, 3), noise(X, Y, .9, 31); n5 = noise(X * .8 + Y * .6, Y * .8 - X * .6, .37, 32)
         # campi
-        t = ftype[fld]; a = fang[fld] + .04 * n1; u = X * np.cos(a) + Y * np.sin(a); fr = np.sin(u * 2 * np.pi / 6.5 + .5 * n3) * .5 + .5; tr = np.exp(-((((u + 400) % 58) - 29) ** 2) / 2.5) + np.exp(-((((u + 407) % 58) - 29) ** 2) / 2.5)
-        pal = np.stack([rgb(h) for h in ('#66753a', '#857c4c', '#6d563c', '#67753c', '#7a7a45')]); C = pal[t] * (1 + .12 * ftin[fld])[..., None]
-        C = C * (1 - .22 * np.where(t == 0, .15, 1) * (fr - .5) + .16 * n1 + .13 * n2 + .10 * n3)[..., None]; C = mix(C, C * .62 + rgb('#5a4a30') * .25, tr * (t != 0) * .7); C = mix(C, rgb('#75733f'), smooth(.1, .7, n2 + n1) * (t == 0) * .5)
-        fe = S(G['fedge']); C = mix(C, rgb('#4f5f2c'), smooth(9, 3, fe + 3 * n3)); bm = .5 * n3 + .5 * fr * (t != 0)
+        t = ftype[fld]; a = fang[fld] + .006 * n1; u = X * np.cos(a) + Y * np.sin(a); fr = np.sin(u * 2 * np.pi / 3.4 + .4 * n3) * .5 + .5; tr = np.exp(-((((u + 400) % 58) - 29) ** 2) / 2.5) + np.exp(-((((u + 407) % 58) - 29) ** 2) / 2.5)
+        pal = np.stack([rgb(h) for h in ('#64733c', '#7f7a50', '#6a5945', '#5f713d', '#727749')]); C = pal[t] * (1 + .12 * ftin[fld])[..., None]
+        C = C * (1 - .20 * np.where(t == 0, .1, 1) * (fr - .5) + .16 * n1 + .13 * n2 + .10 * n3)[..., None]; C = mix(C, C * .62 + rgb('#5a4a30') * .25, tr * (t != 0) * .7); C = mix(C, rgb('#75733f'), smooth(.1, .7, n2 + n1) * (t == 0) * .5)
+        fe = S(G['fedge']); C = mix(C, rgb('#55613a'), smooth(6, 1.5, fe + 4 * n3 + 2 * n2) * .85); bm = .5 * n3 + .5 * fr * (t != 0)
         # prati privati e parco
-        gr = rgb('#5e7c36') * np.stack([1 + .20 * n1 + .16 * n2, 1 + .10 * n1 + .10 * n2, 1 + .08 * n2], -1); lw = gr * (1 + .13 * n3 + .13 * n4)[..., None]
+        gr = rgb('#5c773a') * np.stack([1 + .16 * n1 + .15 * n2, 1 + .08 * n1 + .09 * n2, 1 + .10 * n1 + .10 * n2], -1); lw = gr * (1 + .09 * n3 + .13 * n4 + .15 * n5)[..., None]; dz = smooth(.98, 1.08, noise(X, Y, .8, 33) + .1 * n5) * smooth(.25, .6, fbm(X, Y, 22, 34, 3)); lw = mix(lw, rgb('#d6d6c2'), dz * .6)
         ti = tint[lab]; sw_ = np.sign(np.sin((X * np.cos(mang[lab]) + Y * np.sin(mang[lab])) * np.pi / mper[lab])); L_ = lw * (1 + .055 * sw_ * mstr[lab])[..., None] * np.stack([1 + .16 * ti, 1 + .05 * ti, 1 - .1 * ti], -1)
-        L_ = mix(L_, rgb('#8c8353') * (1 + .2 * n3)[..., None], smooth(.15, .85, n2 * .9 + .35 * ti + .3 * n1) * .6); L_ = mix(L_, rgb('#6c5a3e'), smooth(9, 2, S(G['dh']) + 5 * n3) * .5); C = mix(C, L_, lab > 0)
+        L_ = mix(L_, rgb('#8c8353') * (1 + .2 * n3)[..., None], smooth(.15, .85, n2 * .9 + .35 * ti + .3 * n1) * np.where(lab == 1, .15, .6)); L_ = mix(L_, rgb('#6c5a3e'), smooth(9, 2, S(G['dh']) + 5 * n3) * .5); C = mix(C, L_, lab > 0)
         pk = S(G['park']); sp = np.sin((X * .35 + Y * .94) * np.pi / 11); K_ = lw * (1 + .035 * np.sign(sp))[..., None]; K_ = mix(K_, rgb('#85834a') * (1 + .15 * n3)[..., None], smooth(.25, .9, n2 + .5 * n1) * .5)
         K_ = mix(K_, rgb('#6f6240'), (nd.gaussian_filter(k['path'], 5 * n / w) * .8 * smooth(-.6, .6, n2 + n3))); C = mix(C, K_, smooth(.3, .7, pk)); lawn = np.maximum(lab > 0, pk)
         dA = S(G['dA']); C = mix(C, rgb('#7b7049') * (1 + .2 * n3)[..., None], smooth(7, 0, dA + 3 * n3) * .55)      # banchina polverosa
         # superfici dure
-        gv = lambda h, amt=.12: rgb(h) * (1 + amt * n4 + .10 * n3 + .08 * n2)[..., None]
+        gv = lambda h, amt=.12: rgb(h) * (1 + amt * n4 + .06 * n5 + .07 * n3 + .08 * n2)[..., None]
         e = lambda m_, s=.0: smooth(.45, .55, k[m_] + s)
         C = mix(C, gv('#a7977a', .22), smooth(.3, .7, k['path'] + .25 * n3 * (k['path'] > .01))); C = mix(C, gv('#8f8a83'), e('drive')); pa = k['patio']; tl = np.maximum((X * .97 + Y * .2) % 4 < .35, (Y * .97 - X * .2) % 4 < .35)
         C = mix(C, mix(gv('#a08a76') * np.where(tl, .72, 1)[..., None], mix(gv('#94908a') * np.where(tl, .7, 1)[..., None], gv('#7c5f49') * np.where((Y * .97 - X * .2) % 2.4 < .3, .55, 1)[..., None], pa > .7), pa > .45), pa > .2)
         ck = np.maximum(np.abs((X * .7 + Y * .7) % 5 - 2.5) < .22, np.abs((X * .7 - Y * .7) % 5 - 2.5) < .22); C = mix(C, gv('#9a8f80') * np.where(ck, .78, 1)[..., None] * (1 - .1 * smooth(0, .8, n2))[..., None], e('plaza'))
         C = mix(C, gv('#3f2f20', .3) * (1 + .3 * n3)[..., None], e('bed')); C = mix(C, mix(gv('#4d6d5c', .05), gv('#8a4f38', .05), k['court'] > .7), k['court'] > .3); C = mix(C, mix(gv('#7f5a45', .08), gv('#c4ad82', .1), k['play'] > .7), k['play'] > .3)
         sl = np.minimum((X * .99 + Y * .1) % 3.4, (Y * .99 - X * .1) % 3.4) < .28; C = mix(C, gv('#98928a') * np.where(sl, .85, 1)[..., None], e('side'))
-        dc = S(G['dC']); asp = gv('#66645f', .16) * (1 + .10 * np.exp(-((dc - 7.8) / 1.7) ** 2) + .10 * np.exp(-((dc - 2.8) / 1.4) ** 2) - .10 * np.exp(-((dc - 5.3) / 1.1) ** 2))[..., None]
+        dc = S(G['dC']); asp = gv('#66645f', .09) * (1 + .10 * np.exp(-((dc - 7.8) / 1.7) ** 2) + .10 * np.exp(-((dc - 2.8) / 1.4) ** 2) - .10 * np.exp(-((dc - 5.3) / 1.1) ** 2))[..., None]
         ptc = noise(np.floor(X / 23) * 23.7, np.floor(Y / 17) * 19.3, 5, 81); asp = asp * (1 - .20 * (ptc > .62) * (dc > 1))[..., None]; asp = mix(asp, rgb('#8a7f69'), smooth(-3.2, -.2, dA + .8 * n3) * .6)
         crk = np.abs(fbm(X, Y, 34, 91, 3)); asp = asp * (1 - .32 * smooth(.012, .004, crk))[..., None]
-        ln_ = gv('#7d786e', .16) * (1 - .1 * np.exp(-((dA + 6) / 1.7) ** 2))[..., None]; C = mix(C, mix(ln_, rgb('#857a5c'), smooth(-3, 0, dA + 1.5 * n3) * .7), e('lane')); kb = np.exp(-((dA - .4) / .75) ** 2) * e('side'); C = mix(C, asp, e('road')); C = mix(C, rgb('#b3aea4'), kb * .8)
+        ln_ = gv('#7d786e', .10) * (1 - .1 * np.exp(-((dA + 6) / 1.7) ** 2))[..., None]; C = mix(C, mix(ln_, rgb('#857a5c'), smooth(-3, 0, dA + 1.5 * n3) * .7), e('lane')); kb = np.exp(-((dA - .4) / .75) ** 2) * e('side'); C = mix(C, asp, e('road')); C = mix(C, rgb('#b3aea4'), kb * .8)
         C = mix(C, rgb('#d9d6cc'), k['mark'] * smooth(-1.1, -.1, n3 + n2 * .6 + .4 * n4) * .85); C = mix(C, gv('#6f6347', .2), e('shore'))
-        hard = np.clip(e('road') + e('side') + e('plaza') + e('lane') + (pa > .2) + (k['court'] > .3), 0, 1); bm = bm * (1 - hard) * np.where(lawn > .5, .35, 1) + (1 - hard) * .5 * n4 + .06 * n4 * hard + e('side') * .5
+        hard = np.clip(e('road') + e('side') + e('plaza') + e('lane') + (pa > .2) + (k['court'] > .3), 0, 1); bm = bm * (1 - hard) * np.where(lawn > .5, .10, .7) + (1 - hard) * (.24 * n4 + .20 * n5) * (1 + .5 * n2) + .06 * n4 * hard + e('side') * .5
         C8[r0:r0 + st] = np.sqrt(np.clip(C, 0, 1)) * 255 + .5; B8[r0:r0 + st] = np.clip(bm * .25 + .4, 0, 1) * 255
     return C8, B8
 
@@ -255,8 +264,8 @@ class MB:
         """pts: vertici (x, y, z) in unità di scena"""
         if up:
             a, b, c = (np.array(pts[i], float) for i in (0, 1, 2)); q = np.cross(b - a, c - a)
-            if q[2] > 0: pts = pts[::-1]; uv = uv[::-1] if uv else uv          # la y è ribaltata: normale verso l'alto
-        i = len(s.v); s.v += [((x - 500) / 100, (500 - y) / 100, z / 100) for x, y, z in pts]; s.f.append(tuple(range(i, i + len(pts)))); s.uv += uv or [(p[0], p[1]) for p in pts]; s.c += [tuple(col)] * len(pts); s.m.append(mat)
+            if q[2] > 0: pts = pts[::-1]; uv = uv[::-1] if uv else uv; col = col[::-1] if isinstance(col, list) else col          # la y è ribaltata: normale verso l'alto
+        i = len(s.v); s.v += [((x - 500) / 100, (500 - y) / 100, z / 100) for x, y, z in pts]; s.f.append(tuple(range(i, i + len(pts)))); s.uv += uv or [(p[0], p[1]) for p in pts]; s.c += col if isinstance(col, list) else [tuple(col)] * len(pts); s.m.append(mat)
 
     def box(s, T, x0, x1, y0, y1, z0, z1, col, mat=0, top=True):
         q = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
@@ -285,7 +294,7 @@ def frame(x, y, a, z=0):
 
 
 TILE, SLATE, WALL, GLASS, PAINT = range(5)
-ROOFS = [('#a2583b', 0), ('#b1674a', 0), ('#8d4a33', 0), ('#bb7b58', 0), ('#7c4735', 0), ('#a86c50', 0), ('#97553c', 0), ('#6b4a3e', 0), ('#54535a', 1), ('#b3704c', 0), ('#645f5c', 1), ('#9d5136', 0)]
+ROOFS = [('#96604a', 0), ('#a87a62', 0), ('#7d5242', 0), ('#b08a70', 0), ('#6d4c40', 0), ('#9a6750', 0), ('#8c5a45', 0), ('#5f4a42', 0), ('#54545a', 1), ('#a5735a', 0), ('#6a6664', 1), ('#8a5140', 0)]
 
 
 def shade(h, k):
@@ -347,10 +356,10 @@ def house(mb, H, R):
 
 def church(mb, R):
     x, y, a = CHURCH; T = frame(x, y, a); st = shade('#b8a98f', 1); c = '#6a6460'
-    mb.box(T, -52, 44, -17, 17, 0, 42, st, WALL, top=False); roof(mb, T, 96, 34, 42, .95, 'gable', '#a5624a', TILE, R)
-    T2 = lambda u, v, z: T(16 - v, u, z); mb.box(T2, -32, 32, -13, 13, 0, 38, st, WALL, top=False); roof(mb, T2, 64, 26, 38, .95, 'gable', '#a5624a', TILE, R)
+    mb.box(T, -52, 44, -17, 17, 0, 42, st, WALL, top=False); roof(mb, T, 96, 34, 42, .95, 'gable', '#99634e', TILE, R)
+    T2 = lambda u, v, z: T(16 - v, u, z); mb.box(T2, -32, 32, -13, 13, 0, 38, st, WALL, top=False); roof(mb, T2, 64, 26, 38, .95, 'gable', '#99634e', TILE, R)
     n = 9; p = [(46 + 15 * math.sin(math.pi * i / (n - 1)), -15 * math.cos(math.pi * i / (n - 1))) for i in range(n)]                         # abside
-    for i in range(n - 1): mb.face([T(*p[i], 0), T(*p[i + 1], 0), T(*p[i + 1], 34), T(*p[i], 34)], st, WALL); mb.face([T(p[i][0] * 1.02, p[i][1] * 1.08, 33), T(p[i + 1][0] * 1.02, p[i + 1][1] * 1.08, 33), T(44, 0, 46)], shade('#a5624a', R.uniform(.9, 1.1)), TILE, [(i * 6, 0), (i * 6 + 6, 0), (i * 6 + 3, 18)], up=True)
+    for i in range(n - 1): mb.face([T(*p[i], 0), T(*p[i + 1], 0), T(*p[i + 1], 34), T(*p[i], 34)], st, WALL); mb.face([T(p[i][0] * 1.02, p[i][1] * 1.08, 33), T(p[i + 1][0] * 1.02, p[i + 1][1] * 1.08, 33), T(44, 0, 46)], shade('#99634e', R.uniform(.9, 1.1)), TILE, [(i * 6, 0), (i * 6 + 6, 0), (i * 6 + 3, 18)], up=True)
     for v in (-19, 19):
         for u in range(-44, 40, 15):
             if not (0 < u < 32): mb.box(T, u - 1.6, u + 1.6, min(v, v * .85), max(v, v * .85), 0, 30, shade('#aa9b82', 1), WALL)
@@ -379,13 +388,13 @@ def cloud(blobs, n, seed, inner=.25, jit=.75):
 
 
 def greens(p, q, base, seed, zr=(0, 1)):
-    r = np.random.default_rng(seed); k = .62 + .5 * np.clip((p[:, 2] - zr[0]) / (zr[1] - zr[0]), 0, 1) - 1.0 * (1 - q); k *= r.uniform(.75, 1.25, len(p)); c = np.array(lin(base)[:3])[None] * np.clip(k, .2, 2)[:, None]; c[:, 0] *= r.uniform(.8, 1.3, len(p)); return np.clip(c, 0, 1)
+    r = np.random.default_rng(seed); k = .80 + .55 * np.clip((p[:, 2] - zr[0]) / (zr[1] - zr[0]), 0, 1) - 1.0 * (1 - q); k *= r.uniform(.75, 1.25, len(p)); c = np.array(lin(base)[:3])[None] * np.clip(k, .2, 2)[:, None]; c[:, 0] *= r.uniform(.8, 1.3, len(p)); return np.clip(c, 0, 1)
 
 
 def vegetation(leaf, core, petal):
     V = {'tree': [], 'con': [], 'bush': [], 'hedge': [], 'flower': [], 'reed': []}
-    base = ['#4e6b2a', '#58742d', '#47652c', '#61762f', '#4a6a34', '#6a7a35', '#3f5c28']
-    for i in range(7):
+    base = ['#4e6b2a', '#58742d', '#47652c', '#61762f', '#4a6a34', '#6a7a35', '#3f5c28', '#6b3f36', '#74835a']
+    for i in range(9):
         r = np.random.default_rng(100 + i); n = int(r.integers(16, 26)); B = [(0, 0, .75, .5)]
         for _ in range(n): a, d = r.uniform(0, 2 * np.pi), .72 * math.sqrt(r.random()); B.append((d * math.cos(a) * r.uniform(.9, 1.1), d * math.sin(a), .55 + .75 * (1 - d * d) * r.uniform(.6, 1.1), r.uniform(.2, .34)))
         p, nn, q = cloud(B, 8500, i); V['tree'].append(leafmesh(f'tree{i}', p, nn, .030, greens(p, q, base[i], i, (.3, 1.5)), [leaf], seed=i))
@@ -477,7 +486,7 @@ def materials():
     # acqua
     for nm, c, sc, d in (('water', '#1f3a36', 30, .004), ('pool', '#3fa7b8', 55, .004)):
         m, b = zl.material(nm, c, rough=.06, ior=1.33); nt = m.node_tree; bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = .35; bp.inputs['Distance'].default_value = d; nt.links.new(nz(nt, sc, 3), bp.inputs['Height']); nt.links.new(bp.outputs[0], b.inputs['Normal'])
-        if nm == 'water': nt.links.new(blend(nt, nz(nt, 2.2, 4), lin('#1c3634'), lin('#3f5a3c')), b.inputs['Base Color'])
+        if nm == 'water': nt.links.new(mul(nt, attr(nt), math_(nt, 'ADD', .45, math_(nt, 'MULTIPLY', nz(nt, 3.5, 5), 1.0))), b.inputs['Base Color']); bp.inputs['Strength'].default_value = .5
         M[nm] = m
     return M
 
@@ -492,16 +501,16 @@ def groundplane(name, x0, y0, w, n, z):
     for q, im in zip(t, ims): q.image = im; q.extension = 'EXTEND'; L.new(uv.outputs[0], q.inputs[0])
     v = nt.nodes.new('ShaderNodeVectorMath'); v.operation = 'MULTIPLY'; L.new(t[0].outputs[0], v.inputs[0]); L.new(t[0].outputs[0], v.inputs[1]); geo = nt.nodes.new('ShaderNodeNewGeometry')
     ns = nt.nodes.new('ShaderNodeTexNoise'); ns.inputs['Scale'].default_value = 95; ns.inputs['Detail'].default_value = 5; ns.inputs['Roughness'].default_value = .8; L.new(geo.outputs['Position'], ns.inputs['Vector'])
-    k = nt.nodes.new('ShaderNodeMapRange'); k.inputs[1].default_value = .3; k.inputs[2].default_value = .7; k.inputs[3].default_value = .72; k.inputs[4].default_value = 1.28; L.new(ns.outputs[0], k.inputs[0]); s = nt.nodes.new('ShaderNodeVectorMath'); s.operation = 'SCALE'; L.new(v.outputs[0], s.inputs[0]); L.new(k.outputs[0], s.inputs['Scale']); L.new(s.outputs[0], b.inputs['Base Color'])
-    b.inputs['Specular IOR Level'].default_value = .2; bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Distance'].default_value = .02; bp.inputs['Strength'].default_value = .8; L.new(t[1].outputs[0], bp.inputs['Height']); L.new(bp.outputs[0], b.inputs['Normal'])
+    k = nt.nodes.new('ShaderNodeMapRange'); k.inputs[1].default_value = .3; k.inputs[2].default_value = .7; k.inputs[3].default_value = .82; k.inputs[4].default_value = 1.18; L.new(ns.outputs[0], k.inputs[0]); s = nt.nodes.new('ShaderNodeVectorMath'); s.operation = 'SCALE'; L.new(v.outputs[0], s.inputs[0]); L.new(k.outputs[0], s.inputs['Scale']); L.new(s.outputs[0], b.inputs['Base Color'])
+    b.inputs['Specular IOR Level'].default_value = .2; bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Distance'].default_value = .014; bp.inputs['Strength'].default_value = .8; L.new(t[1].outputs[0], bp.inputs['Height']); L.new(bp.outputs[0], b.inputs['Normal'])
     mb = MB(); q = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + w), (x0, y0 + w)]; mb.face([(x, y, z) for x, y in q], (1, 1, 1), 0, [((x - x0) / w, 1 - (y - y0) / w) for x, y in q], up=True); return mb.obj(name, [m])
 
 
 # ------------------------------------------------------------------ scena
 def build():
     import bpy
-    s = zl.reset(4); R = random.Random(4); r = np.random.default_rng(4); plan(); zl.world_color('#a9c1e2', .62); zl.sun((-1, .92, 1.25), 4.6, .6, (1, .93, .82)); M = materials(); col = bpy.context.collection
-    H = G['houses']; V = vegetation(M['leaf'], None, M['petal'])
+    s = zl.reset(4); R = random.Random(4); r = np.random.default_rng(4); plan(); trim(); zl.world_color('#a9c1e2', .74); zl.sun((-1, .92, 1.25), 4.6, .6, (1, .93, .82)); M = materials(); col = bpy.context.collection; s.view_settings.exposure = .28
+    H = G['houses']; V = vegetation(M['leaf'], None, M['petal']); V['tree'] = V['tree'][:7] * 3 + V['tree'][7:]
 
     def inst(me, x, y, z=0., rot=None, sc=1., c=None):
         o = bpy.data.objects.new(me.name, me); o.location = ((x - 500) / 100, (500 - y) / 100, z / 100); o.rotation_euler = (0, 0, R.uniform(0, 6.283) if rot is None else -rot); o.scale = (sc,) * 3 if np.isscalar(sc) else sc
@@ -510,8 +519,16 @@ def build():
     mb = MB(); w = MB(); pool = MB(); it = MB()
     for h in H: house(mb, h, R)
     church(mb, R)
+    for i, (x, y) in enumerate(((548, 142), (570, 138), (592, 135), (614, 138), (556, 160), (578, 156))):
+        T = frame(x, y, -.12 + R.gauss(0, .05)); c = ['#b3342c', '#2f6a4a', '#c9a23a', '#355f92', '#b3342c', '#d8d4c8'][i]
+        for k in range(8):
+            u = -8 + 2 * k; q = shade(c, 1) if k % 2 else shade('#e4e0d4', 1); [it.face([T(u, sg * 5.5, 8), T(u + 2, sg * 5.5, 8), T(u + 2, 0, 10.5), T(u, 0, 10.5)], q, 0, up=True) for sg in (1, -1)]
+        it.box(T, -7, 7, 6.2, 8.2, 2.5, 3.2, shade('#8a6b4a', 1), 0); [it.disc(T, -6 + 1.5 * k, 7.2, .6, 3.2, 3.9, shade(R.choice(['#c4512a', '#d8a52c', '#5f8a3a', '#a42a2a']), 1), 0, 7) for k in range(9)]
     # --- laghetto, molo, barche
-    p = G['pond']; w.face([(x, y, .35) for x, y in p], (1, 1, 1), 0, up=True); T = frame(616, 582, .12); br = shade('#7d6a52', 1)
+    p = G['pond']; c0 = np.array(POND[:2]); ks = (1.0, .95, .88, .76, .55, .01); cs = [lin(h)[:3] for h in ('#6b684b', '#58664a', '#3f5b4e', '#304f4c', '#28464a', '#254349')]
+    for j in range(5):                                                                      # riva bassa e chiara → centro profondo
+        for i in range(len(p)): a, b = p[i] - c0, p[(i + 1) % len(p)] - c0; w.face([(*(c0 + v * k), .35) for v, k in ((a, ks[j]), (b, ks[j]), (b, ks[j + 1]), (a, ks[j + 1]))], [cs[j], cs[j], cs[j + 1], cs[j + 1]], 0, up=True)
+    T = frame(616, 582, .12); br = shade('#7d6a52', 1)
     for i in range(12): it.box(T, i * 2.6, i * 2.6 + 2.2, -4, 4, 2.2, 2.8, shade('#83705a', R.uniform(.75, 1.15)), 0)
     for x, y, a, c in ((651, 592, .9, '#9a4334'), (654, 566, -.4, '#d8d2c4'), (700, 590, 2.2, '#3b5f7d')):
         T = frame(x, y, a); n = 10; o = [(8 * math.cos(t), 2.9 * math.sin(t) * (1 if math.cos(t) < .2 else 1 - .6 * math.cos(t) ** 3)) for t in np.linspace(0, 2 * np.pi, n * 2, endpoint=False)]
@@ -539,7 +556,7 @@ def build():
     hedges += [(g[0] + t, g[1] + q, 0, 'hedge', 1) for t in st] + [(g[0] - q, g[1] + t, math.pi / 2, 'hedge', 1) for t in st] + [(g[0] + q, g[1] + t, math.pi / 2, 'hedge', 1) for t in st] + [(g[0] + t, g[1] - q, 0, 'hedge', 1) for t in st if abs(t) > 14]
     for x, y, a, k, hh in hedges:
         if k == 'hedge': hs = .75 + .45 * (hh * 37 % 100) / 100; inst(R.choice(V['hedge']), x, y, 0, a + R.choice([0, math.pi]), (1.0, .85 + .3 * (hh % 7) / 7, hs * R.uniform(.95, 1.05)))
-        elif k == 'wall': mb.box(frame(x, y, a), -3.4, 3.4, -.9, .9, 0, 6.5, shade(['#b5a78f', '#a9a49a', '#8f7a66'][hh % 3], R.uniform(.92, 1.05)), WALL)
+        elif k == 'wall': mb.box(frame(x, y, a), -4.6, 4.6, -.7, .7, 0, 5.2 + R.uniform(0, .5), shade(['#b5a78f', '#a9a49a', '#8f7a66'][hh % 3], R.uniform(.92, 1.05)), WALL)
         elif R.random() < .6: inst(R.choice(V['bush']), x, y, 0, None, R.uniform(.035, .075))
     # --- alberi e cose nei giardini
     lab, dh, dA, xx, yy, drv, rad = (G[k] for k in ('lab', 'dh', 'dA', 'xx', 'yy', 'drv', 'rad')); taken = nd.binary_dilation(drv, iterations=4) | (low([('P', p) for p, _ in G['patios']]) > 0)
@@ -582,7 +599,7 @@ def build():
         if len(pt) > 62: break
     for i in range(150): j = R.randrange(120); q_ = (G['pond'][j] - POND[:2]) * R.uniform(.96, 1.08) + POND[:2]; (math.sin(j * .16) > -.1) and inst(V['reed'][0], q_[0], q_[1], 0, None, R.uniform(.022, .04))
     for i in range(70):                                                                      # ninfee
-        a_ = R.gauss(.9, .5); d_ = R.uniform(.6, .9); q_ = (POND[0] + POND[2] * d_ * math.cos(a_), POND[1] + POND[3] * d_ * math.sin(a_)); it.disc(frame(*q_, 0), 0, 0, R.uniform(.9, 1.8), .5, .55, shade('#5c7a38', R.uniform(.7, 1.1)), 0, 9)
+        a_ = R.gauss(.9, .5); d_ = R.uniform(.6, .9); q_ = (POND[0] + POND[2] * d_ * math.cos(a_), POND[1] + POND[3] * d_ * math.sin(a_)); it.disc(frame(*q_, 0), 0, 0, R.uniform(.9, 1.8), .5, .55 + .004 * i, shade('#5c7a38', R.uniform(.7, 1.1)), 0, 9)
     # --- alberi lungo i campi e in piazza
     fe = G['fedge']; ed = np.nonzero((fe < 5) & (lab == 0) & ~pk & (dA > 14) & (rad > 330) & (rad < 520) & (low([('P', G['plaza'])]) == 0)); tn = fbm(xx, yy, 60, 77, 2); pt = []
     for k in r.permutation(len(ed[0]))[:2600]:
@@ -590,7 +607,7 @@ def build():
         if tn[y, x] < -.12 or any(math.hypot(x - a, y - b) < (q_ + c) * .6 for a, b, c in pt): continue
         pt.append((x, y, q_)); inst(R.choice(V['tree']), x + A0, y + A0, 0, None, (q_ / 100, q_ / 100, q_ / 100 * R.uniform(.8, 1.1)))
     ed = np.nonzero((lab == 0) & ~pk & (dA > 6) & (dA < 22) & (rad > 395) & (rad < 510)); [inst(R.choice(V['bush'] + V['tree']), ed[1][k] + A0, ed[0][k] + A0, 0, None, R.uniform(.05, .12)) for k in r.permutation(len(ed[0]))[:110]]
-    for x, y in ((520, 150), (522, 176), (524, 202), (526, 228), (560, 252), (620, 255), (650, 246), (676, 232), (672, 176), (640, 140)): inst(V['tree'][int(x) % 7], x, y, 0, None, R.uniform(.10, .145))
+    for x, y in ((520, 150), (522, 176), (524, 202), (526, 228), (560, 252), (620, 255), (650, 246), (676, 232), (672, 176), (648, 146)): inst(V['tree'][int(x) % 7], x, y, 0, None, R.uniform(.10, .145))
     # --- automobili
     cm = {k: carmesh(k, [M['car'], M['cglass'], M['lamp'], M['tail']]) for k in ('city', 'sedan', 'wagon', 'van')}; paints = ['#d9dbdc', '#d9dbdc', '#1a1c1f', '#7c8287', '#a9afb3', '#23406b', '#8a1a1c', '#3a3f44', '#e8e6e0', '#58656b', '#6e2f22', '#b8a57f']
     car = lambda x, y, a: inst(cm[R.choice(['city', 'city', 'sedan', 'wagon', 'sedan', 'wagon', 'van'])], x, y, 0, a, .76, R.choice(paints))
@@ -616,9 +633,18 @@ def build():
     for _ in range(12): inst(R.choice(pm), R.uniform(515, 660), R.uniform(235, 262))
     mb.obj('Case', [M[k] for k in ('tile', 'slate', 'wall', 'glass', 'paint')]); it.obj('Oggetti', [M['paint']]); w.obj('Acqua', [M['water']]); pool.obj('Piscine', [M['pool']])
     # --- suolo: mappa generale + due riquadri ad alta risoluzione attorno ai portali
-    groundplane('suolo', A0, A0, AW, 3600, 0); groundplane('p0', 250 - 128, 520 - 128, 256, 1500, .12); groundplane('p1', 600 - 128, 395 - 128, 256, 1500, .12)
-    print('[zl] case', len(H), 'oggetti', len(bpy.data.objects), 'facce', len(mb.f))
+    groundplane('suolo', A0, A0, AW, 3000, 0); trim(); groundplane('p0', 250 - 128, 520 - 128, 256, 1500, .12); groundplane('p1', 600 - 128, 395 - 128, 256, 1500, .12)
+    bl = MB(); ys, xs = np.nonzero(np.isin(G['field'], np.nonzero((G['ftype'] == 1) | (G['ftype'] == 4))[0]) & (rad > 398) & (rad < 500) & (dA > 14) & (fe > 16) & (lab == 0) & ~pk)
+    for k in r.permutation(len(ys))[:70]:
+        T = frame(xs[k] + A0, ys[k] + A0, R.uniform(0, 3.1)); a = [math.pi * i / 6 for i in range(7)]; [bl.face([T(u0, -2.2 * math.cos(p), 1 + 2.2 * math.sin(p)), T(u1, -2.2 * math.cos(p), 1 + 2.2 * math.sin(p)), T(u1, -2.2 * math.cos(q), 1 + 2.2 * math.sin(q)), T(u0, -2.2 * math.cos(q), 1 + 2.2 * math.sin(q))], shade('#a8925a', R.uniform(.8, 1.1)), 0, up=True) for p, q in zip(a, a[1:]) for u0, u1 in ((-2, 2),)]
+    if bl.f: bl.obj('Balle', [M['wall']])
+    print('[zl] case', len(H), 'oggetti', len(bpy.data.objects), 'facce', len(mb.f)); G.clear(); LAT.clear(); del mb, it, w, pool, bl, cand, taken, ok, hard, dn, tn, fe, xx, yy, rad, dh, dA, lab, drv; trim()
+
+
+def post(a, x, y, w):
+    """velo d'aria: neri appena sollevati e azzurrati, come in una vera foto aerea"""
+    l = np.clip(a, 0, 1) ** 2.2; l = l * .975 + np.array([.0075, .0095, .0125]); return np.clip(l, 0, 1) ** (1 / 2.2)
 
 
 if __name__ == '__main__':
-    zl.main(4, build, persp=PERSP, details=[(250, 520, 240), (600, 395, 240)])
+    zl.main(4, build, persp=PERSP, post=post, details=[(250, 520, 240), (600, 395, 240)])

@@ -55,7 +55,7 @@ def volume(x, y, w, n, nz=110):
             fil = .75 * ridge(tb + .10 * tf, 9.0) + .30 * ridge(tf + .4 * tb, 6.0); body = np.exp(-u ** 6)
             shell = np.exp(-((u - .92 - .05 * w1) / .10) ** 2)
             core = np.exp(-(u / .27) ** 2); cor = ridge(dr + .25 * tb, 3.6) * np.exp(-np.clip(u - .9, 0, None) * 2.1) * zl.smooth(.8, 1.05, u) * (1 - zl.smooth(1.5, 2.6, u))
-            e = (fil * body * 9.0 + shell * (.10 + 2.2 * fil) * 1.3 + .42 * body * (.5 + .5 * np.exp(-u ** 2)) + cor * .9)[..., None] * C[i] + (np.exp(-(u / .20) ** 2) * 9.0)[..., None] * (C[i] * .7 + .5) + ((fil * body * np.exp(-(u / .5) ** 2)) * 2.6)[..., None]
+            e = (fil * body * 9.0 + shell * (.10 + 2.2 * fil) * 1.3 + .42 * body * (.5 + .5 * np.exp(-u ** 2)) + cor * .9)[..., None] * C[i] + (np.exp(-(u / .20) ** 2) * 9.0)[..., None] * (C[i] * .7 + .5) + ((fil * body * np.exp(-(u / .42) ** 2)) * 1.7)[..., None]
             em[s] += e.astype(np.float32); k[s] = k[s] * (1 - body) + body * (.7 + 4.5 * fil) + shell * .5
         acc += (T * dz)[..., None] * em; T *= np.exp(-k * dz)
     return acc, T
@@ -94,7 +94,7 @@ def strands():
         if np.hypot(c[0] - J[0], c[1] - J[1]) < .75 or np.linalg.norm(c - Q, axis=1).min() < .8: continue
         ax = rng.normal(size=3); ax /= np.linalg.norm(ax); bx = np.cross(ax, rng.normal(size=3)); bx /= np.linalg.norm(bx); L_ = rng.uniform(.03, .09); t = np.linspace(0, 1, 240); ec = rng.uniform(.25, .6)
         for sg, co in ((1, C[rng.integers(3)] * .8 + .35), (-1, GOLD + .1)):
-            t1 = t * rng.uniform(.6, 1); q = c + ax * (L_ * (1 - np.cos(np.pi * t1)))[:, None] + sg * bx * (L_ * ec * np.sin(np.pi * t1))[:, None]; P.append(q); S.append(np.full(240, .32)); A.append(.05 * t ** 2); K.append(np.tile(co, (240, 1)))
+            t1 = t * rng.uniform(.6, 1); q = c + ax * (L_ * (1 - np.cos(np.pi * t1)))[:, None] + sg * bx * (L_ * ec * np.sin(np.pi * t1))[:, None]; P.append(q); S.append(np.full(240, .32)); A.append(.02 * t ** 2); K.append(np.tile(co, (240, 1)))
             P.append(q[-1:]); S.append(np.array([.75])); A.append(np.array([1.0])); K.append(co[None]); P.append(q[-1:]); S.append(np.array([3.2])); A.append(np.array([.10])); K.append(co[None])
     _s = np.vstack(P), np.concatenate(S), np.concatenate(A), np.vstack(K); return _s
 
@@ -108,7 +108,7 @@ def image(x, y, w, px):
     for i in range(3):                      # alone dei quark
         r = np.hypot(X - Q[i, 0] * 100, Y + Q[i, 1] * 100); l = l + (.13 / (1 + (r / 46) ** 2) ** 1.5)[..., None] * C[i]
     rj = np.hypot(X - J[0] * 100, Y + J[1] * 100); l *= (1 - .955 * np.exp(-(rj / 62) ** 4))[..., None]                  # la giunzione resta buia
-    m = l.max(2, keepdims=True); l = l + .16 * np.clip(m - .7, 0, None)
+    m = l.max(2, keepdims=True); l = l + .07 * np.clip(m - .9, 0, None)
     return np.clip(1 - np.exp(-1.15 * l), 0, 1) ** (1 / 2.2)
 
 

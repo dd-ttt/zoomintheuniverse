@@ -3,6 +3,7 @@ negli interstizi la luce dello scambio di pioni. L'interno è un finto volume: r
 import bpy, math
 import numpy as np
 from scipy.ndimage import map_coordinates, zoom
+from mathutils import Vector
 import zl
 from zl import lin
 
@@ -32,7 +33,7 @@ def pack():
 def glass(name, cols, rim, amp=1.0):
     """Sfera di vetro con interno finto-volumetrico. cols = [profondo, filamenti, cuore] in lineare."""
     m, b = zl.material(name, '#000000', rough=.10, coat=1); nt = m.node_tree; N, L = nt.nodes, nt.links
-    b.inputs['Coat Roughness'].default_value = .13; b.inputs['Specular IOR Level'].default_value = .2; b.inputs['Coat IOR'].default_value = 1.38
+    b.inputs['Coat Roughness'].default_value = .06; b.inputs['Specular IOR Level'].default_value = .2; b.inputs['Coat IOR'].default_value = 1.38
     def math_(op, a, c=None, d=None):
         n = N.new('ShaderNodeMath'); n.operation = op
         for i, v in enumerate((a, c, d)):
@@ -56,19 +57,19 @@ def glass(name, cols, rim, amp=1.0):
     sd = N.new('ShaderNodeCombineXYZ'); r = oi.outputs['Random']
     for i, k in enumerate((31.0, 77.0, 53.0)): L.new(math_('MULTIPLY', r, k), sd.inputs[i])
     acc = None
-    for i, (t, wt, fr, ph) in enumerate(((.10, .85, 2.5, .0), (.34, 1.0, 1.9, 3.1), (.62, .85, 1.6, 6.7), (.95, .7, 1.35, 9.9))):
+    for i, (t, wt, fr, ph) in enumerate(((.08, .55, 1.7, .0), (.30, .9, 1.25, 3.1), (.58, 1.0, 1.0, 6.7), (.95, .9, .85, 9.9))):
         q = vec('ADD', p, vec('SCALE', d, s=t).outputs[0]).outputs[0]
-        tx = N.new('ShaderNodeTexNoise'); tx.inputs['Scale'].default_value = fr; tx.inputs['Detail'].default_value = 4; tx.inputs['Roughness'].default_value = .48; tx.inputs['Distortion'].default_value = 1.6
+        tx = N.new('ShaderNodeTexNoise'); tx.inputs['Scale'].default_value = fr; tx.inputs['Detail'].default_value = 3; tx.inputs['Roughness'].default_value = .5; tx.inputs['Distortion'].default_value = 1.1
         L.new(vec('ADD', vec('ADD', q, sd.outputs[0]).outputs[0], (ph, ph * .7, -ph)).outputs[0], tx.inputs['Vector'])
         ridge = math_('SUBTRACT', 1, math_('ABSOLUTE', math_('MULTIPLY_ADD', tx.outputs[0], 2.0, -1.0)))           # creste → filamenti
         rd = vec('LENGTH', q).outputs['Value']; core = math_('MAXIMUM', math_('SUBTRACT', 1.0, rd), 0)              # più denso verso il centro
-        s = math_('MULTIPLY', math_('POWER', ridge, 17.0), wt)
+        s = math_('MULTIPLY', math_('MULTIPLY', math_('POWER', ridge, 20.0), math_('MULTIPLY_ADD', core, .9, .45)), wt)
         acc = s if acc is None else math_('ADD', acc, s)
-    fil = math_('MULTIPLY', acc, .52)
+    fil = math_('MULTIPLY', acc, .62)
     lw = N.new('ShaderNodeLayerWeight'); lw.inputs[0].default_value = .5; fac = lw.outputs['Facing']
     # colore: fondo scuro → filamenti; al centro del disco resta profondo, verso il bordo si accende
     e1 = N.new('ShaderNodeMix'); e1.data_type = 'RGBA'; e1.inputs[6].default_value = (*cols[0], 1); e1.inputs[7].default_value = (*cols[1], 1); L.new(fil, e1.inputs[0]); e1.clamp_factor = False
-    e1s = vec('SCALE', e1.outputs[2], s=math_('MULTIPLY_ADD', math_('POWER', fac, 1.8), 1.3, .30)).outputs[0]
+    e1s = vec('SCALE', e1.outputs[2], s=math_('MULTIPLY_ADD', math_('POWER', fac, 2.2), 1.25, .42)).outputs[0]
     rm = vec('SCALE', rim, s=math_('MULTIPLY', math_('POWER', fac, 3.4), 1.0)).outputs[0]
     # interstizi: l'occlusione ambientale misura quanto è vicino un altro nucleone
     ao = N.new('ShaderNodeAmbientOcclusion'); ao.samples = 8; ao.inputs['Distance'].default_value = .26
@@ -110,11 +111,18 @@ def build():
                 o = bpy.data.objects.new('g', gm); col.objects.link(o); o.location = mid; o.scale = (rng.uniform(.26, .36),) * 3
                 o.color = (1.0, .30, .10, 1) if c[i] == c[j] else (.95, .26, .34, 1)
                 o.visible_shadow = False; o.visible_diffuse = False
-    zl.area((-6, 7, 8), (0, 0, 0), 6.5, 800, (1, .95, .9)).data.shape = 'DISK'
+    k = zl.area((-6, 7, 8), (0, 0, 0), 6.5, 800, (1, .95, .9)); k.visible_glossy = False        # il riflesso lo dà la finestra sfumata qui sotto
     # ambiente sfumato: riflessi larghi e morbidi (blu in basso a destra, ambra da sinistra)
     nt = s.world.node_tree; N, L = nt.nodes, nt.links; bg = N['Background']; tc = N.new('ShaderNodeTexCoord'); n = N.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1.1; n.inputs['Detail'].default_value = 2; L.new(tc.outputs['Generated'], n.inputs[0])
     cr = N.new('ShaderNodeValToRGB'); e = cr.color_ramp; e.elements[0].position = .38; e.elements[0].color = (.004, .006, .02, 1); e.elements[1].position = .70; e.elements[1].color = (.30, .38, .75, 1); k = e.elements.new(.56); k.color = (.05, .06, .20, 1)
-    L.new(n.outputs[0], cr.inputs[0]); L.new(cr.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = 1.2
+    L.new(n.outputs[0], cr.inputs[0]); 
+    v = Vector((-.64, .68, .36)).normalized(); dt = N.new('ShaderNodeVectorMath'); dt.operation = 'DOT_PRODUCT'; dt.inputs[1].default_value = v; L.new(tc.outputs['Generated'], dt.inputs[0])
+    mr = N.new('ShaderNodeMapRange'); mr.interpolation_type = 'SMOOTHERSTEP'; mr.inputs[1].default_value = .86; mr.inputs[2].default_value = 1.0; mr.inputs[4].default_value = 26; L.new(dt.outputs['Value'], mr.inputs[0])
+    mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'ADD'; mx.inputs[0].default_value = 1; wc = N.new('ShaderNodeVectorMath'); wc.operation = 'SCALE'; wc.inputs[0].default_value = (1, .95, .92); L.new(mr.outputs[0], wc.inputs['Scale'])
+    d2 = N.new('ShaderNodeVectorMath'); d2.operation = 'DOT_PRODUCT'; d2.inputs[1].default_value = Vector((.80, -.60, -.05)).normalized(); L.new(tc.outputs['Generated'], d2.inputs[0])
+    m2 = N.new('ShaderNodeMapRange'); m2.interpolation_type = 'SMOOTHERSTEP'; m2.inputs[1].default_value = .55; m2.inputs[2].default_value = 1; m2.inputs[4].default_value = 5; L.new(d2.outputs['Value'], m2.inputs[0])
+    c2 = N.new('ShaderNodeVectorMath'); c2.operation = 'SCALE'; c2.inputs[0].default_value = (.45, .6, 1.0); L.new(m2.outputs[0], c2.inputs['Scale']); ad = N.new('ShaderNodeVectorMath'); L.new(wc.outputs[0], ad.inputs[0]); L.new(c2.outputs[0], ad.inputs[1])
+    L.new(cr.outputs[0], mx.inputs[6]); L.new(ad.outputs[0], mx.inputs[7]); L.new(mx.outputs[2], bg.inputs[0])
     lp = N.new('ShaderNodeLightPath'); m = N.new('ShaderNodeMath'); m.operation = 'MULTIPLY_ADD'; m.inputs[1].default_value = -1.2; m.inputs[2].default_value = 1.2; L.new(lp.outputs['Is Camera Ray'], m.inputs[0]); L.new(m.outputs[0], bg.inputs[1])
 
 

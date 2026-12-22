@@ -136,7 +136,7 @@ for _ in range(26):
 def backdrop(X, Y):
     """Sfondo fuori fuoco: neve azzurra in ombra, dischi di sfocatura appena percettibili. Lineare."""
     r = np.hypot(X, Y); k = zl.smooth(120, 520, r + 40 * noise(X, Y, .0036, 31) + (X - Y) * .12)
-    a, b = srgb('#15335f'), srgb('#7fa6cc')
+    a, b = srgb('#1c4275'), srgb('#7fa6cc')
     col = a + (b - a) * k[..., None]
     col = col * (1 + .22 * fbm(X, Y, .0060, 3, 41) + .00034 * (Y - X))[..., None]
     for bx, by, br, am, t in BOKEH:
@@ -149,11 +149,11 @@ def env(tx, ty, base, c, gain=1):
     """Ciò che si vede attraverso il ghiaccio nella direzione (tx, ty): sfondo, luce morbida da un lato, buio dall'altro."""
     a = (tx - ty) * .7071; b = (tx + ty) * .7071; q = np.hypot(tx, ty)          # a > 0 = facce rivolte in alto a sinistra
     box = lambda x, c0, w, e: zl.smooth(c0 - w - e, c0 - w + e, x) * zl.smooth(c0 + w + e, c0 + w - e, x)
-    dark = (.004, .020, .075)[c]
+    dark = (.008, .042, .150)[c]
     e = base + (dark - base) * np.clip(zl.smooth(.02, .20, q) * .55 + zl.smooth(.0, .22, -a) * .40, 0, .93)
     hi = 1.0 * box(a, .18, .09, .085) * zl.smooth(.40, .16, np.abs(b)) + .55 * box(a, -.27, .035, .03) * box(b, .05, .22, .1) \
         + .50 * box(b, .24, .05, .05) * box(a, -.02, .12, .08) + .28 * box(b, -.22, .06, .06) * box(a, .02, .12, .08)
-    return e + np.clip(hi * gain, 0, 1) * ((1.0, 1.08, 1.15)[c] - e)
+    return e + np.clip(hi * gain, 0, 1) * ((1.12, 1.20, 1.26)[c] - e)
 
 
 def shade(X, Y, s):
@@ -167,20 +167,20 @@ def shade(X, Y, s):
     for c, n in enumerate((1.296, 1.311, 1.330)):                                       # rosso, verde, blu
         eta = 1 / n; k = eta * nz - np.sqrt(1 - eta * eta * (1 - nz * nz))               # rifrazione di (0,0,-1)
         tx, ty = k * nx * n + .31 * bx, k * ny * n + .31 * by
-        base = bg[..., c] * 1.10 + (.018, .030, .042)[c] * (.5 + 2.4 * frost + 1.1 * arms)          # ghiaccio: un velo di luce diffusa
+        base = bg[..., c] * 1.10 + (.018, .030, .042)[c] * (.5 + 2.4 * frost + .5 * arms)          # ghiaccio: un velo di luce diffusa
         base = base * (1 - core) + (.0010, .0022, .0100)[c] * core
         e = env(tx, ty, base, c, gain)
         out[..., c] = (base + (e - base) * (1 - .45 * core)) * np.exp(-H * (.030, .012, .004)[c])
     # riflessi sulla faccia superiore: cielo (Fresnel) + finestra in alto a sinistra
     F = .018 + .982 * (1 - nz) ** 5; rx, ry = 2 * nz * nx, 2 * nz * ny
     g = np.exp(-(((rx + .50) / .16) ** 2 + ((ry - .52) / .16) ** 2)) + .5 * np.exp(-(((rx + .08) / .05) ** 2 + ((ry - .30) / .09) ** 2))
-    out += (F * (1 - .85 * core))[..., None] * np.array([.55, .70, .90], np.float32) + (.40 * g)[..., None]
+    out += (F * (1 - .85 * core))[..., None] * np.array([.55, .70, .90], np.float32) + ((.40 + .45 * arms) * g)[..., None]
     # iridescenza da lamina sottile nelle zone piatte della piastra
     r = np.hypot(X, Y); flat = np.exp(-(1 - nz) / .004) * zl.smooth(110, 70, r) * zl.smooth(30, 55, r)
     t = 1.5 + .5 * noise(X, Y, .012, 61) + .004 * hx
-    for c, lam in enumerate((.64, .54, .45)): out[..., c] += .012 * flat * (1 + np.cos(2 * math.pi * 2 * 1.31 * t * .30 / lam))
+    for c, lam in enumerate((.64, .54, .45)): out[..., c] += .012 * flat * (1 - core) * (1 + np.cos(2 * math.pi * 2 * 1.31 * t * .30 / lam))
     rim = np.exp(-((D + .55) / .50) ** 2) * (D < .2)                                      # bordo scuro sottile (riflessione totale)
-    out *= (1 - .60 * rim * zl.smooth(.8, -.2, (ny - nx) * .7071))[..., None]
+    out *= (1 - .42 * rim * zl.smooth(.8, -.2, (ny - nx) * .7071))[..., None]
     return bg * (1 - cov[..., None]) + out * cov[..., None]
 
 
@@ -206,7 +206,7 @@ def tone(l):
 
 
 def post(a, x, y, w):
-    return zl.bloom(a + .05 * np.sin(2 * math.pi * (np.clip(a, 0, 1) - .5)) * np.clip(a, 0, 1), w, .16, .78, (2, 7, 24))
+    return zl.bloom(a + .045 * np.sin(2 * math.pi * (np.clip(a, 0, 1) - .5)) * np.clip(1.1 - a, 0, 1), w, .16, .78, (2, 7, 24))
 
 
 if __name__ == '__main__':
