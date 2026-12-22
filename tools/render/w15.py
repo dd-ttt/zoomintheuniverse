@@ -58,7 +58,7 @@ def white_cell(rng):
     m, b = zl.material('wbc', '#e6d8ea', rough=.42); g = G(m); o = g.pos(); hh = g.attr('h'); fr = g.attr('front')
     g.put(b.inputs['Base Color'], g.mix(g.rng(hh, .05, .8), '#c4a6cf', '#fbf0f4')); g.put(b.inputs['Normal'], g.bump(g.noise(o, 22, 5, .6), .3, .03))
     b.inputs['Emission Color'].default_value = lin('#d8b0e0'); g.put(b.inputs['Emission Strength'], g.math('MULTIPLY', g.math('POWER', g.facing(), 2.5), .35))
-    a = g.math('ADD', g.rng(fr, .84, .22, .05, .97), g.math('MULTIPLY', g.rng(hh, .15, .85), g.rng(fr, .97, .72, .07, .5)), clamp=True)
+    a = g.math('ADD', g.rng(fr, .84, .22, .03, .97), g.math('MULTIPLY', g.rng(hh, .15, .85), g.rng(fr, .97, .72, .045, .5)), clamp=True)
     a = g.math('MULTIPLY', a, g.rng(g.n('LightPath').outputs['Is Shadow Ray'], 0, 1, 1, .3))                 # la membrana fa poca ombra
     tl = g.n('BsdfTranslucent'); g.put(tl.inputs[0], '#f0c8dc'); haze(g, g.mixs(a, g.clear(), g.mixs(.3, b.outputs[0], tl.outputs[0]))); o = mesh('wbc', skin, F, m, {'h': h, 'front': front}); o.location = WC; md = o.modifiers.new('s', 'SMOOTH'); md.iterations = 4; md.factor = .5
     # citoplasma: coppa interna
@@ -73,18 +73,18 @@ def white_cell(rng):
     v, f = join(p); o = mesh('nuc', v, f); o.location = WC
     md = o.modifiers.new('r', 'REMESH'); md.mode = 'VOXEL'; md.voxel_size = .022; md.use_smooth_shade = True; md = o.modifiers.new('s', 'SMOOTH'); md.iterations = 14; md.factor = .6
     tx = bpy.data.textures.new('c', 'CLOUDS'); tx.noise_scale = .16; md = o.modifiers.new('d', 'DISPLACE'); md.texture = tx; md.strength = .075
-    m, b = zl.material('nuc', '#3a1a66', rough=.6, sss=.5, sss_radius=(.7, .3, 1), sss_scale=.08, coat=.1); g = G(m); o_ = g.pos()
+    m, b = zl.material('nuc', '#3a1a66', rough=.6, coat=.1); g = G(m); o_ = g.pos()
     dc = g.vec('LENGTH', g.vec('MULTIPLY', g.vec('SUBTRACT', o_, tuple(WC)), (1, 1, 0))); n = g.noise(o_, 5.5, 6, .62, .6); n2 = g.noise(o_, 24, 4, .6)
-    c = g.mix(g.rng(n, .35, .68), '#3a1c70', '#8250c0'); c = g.mix(g.rng(dc, .55, .2), c, g.mix(g.rng(n, .3, .7), '#1e1150', '#3c2488')); g.put(b.inputs['Base Color'], c)
+    c = g.mix(g.rng(n, .35, .68), '#3a1c70', '#8250c0'); c = g.mix(g.rng(dc, .55, .2), c, g.mix(g.rng(n, .3, .7), '#140a3c', '#2c1a6c')); g.put(b.inputs['Base Color'], c)
     g.put(b.inputs['Normal'], g.bump(g.math('ADD', n, g.math('MULTIPLY', n2, .5)), .6, .05)); g.put(b.inputs['Emission Color'], '#7a48c8'); g.put(b.inputs['Emission Strength'], g.math('MULTIPLY', g.math('POWER', g.facing(), 2.), .5)); g.out(b.outputs[0]); o.data.materials.append(m)
     # granuli nel citoplasma
-    v, f = ico(2); m, b = zl.material('gran', '#c890c8', rough=.35, sss=.4, sss_scale=.02); g = G(m); g.put(b.inputs['Base Color'], g.mix(g.rand(), '#8a4a9c', '#f0c8dc')); g.out(b.outputs[0])
+    v, f = ico(2); m, b = zl.material('gran', '#c890c8', rough=.35); g = G(m); g.put(b.inputs['Base Color'], g.mix(g.rand(), '#8a4a9c', '#f0c8dc')); g.out(b.outputs[0])
     pt = rng.normal(size=(1500, 3)); pt /= np.linalg.norm(pt, axis=1, keepdims=True); pt *= R * rng.uniform(.72, .9, (1500, 1)); pt = pt[(pt[:, 2] > -.6) & (np.hypot(pt[:, 0], pt[:, 1]) > .5)]
     scatter(mesh('gran', v, f, m), pt + WC, rng.uniform(.008, .02, len(pt)))
 
 
 def build():
-    s = zl.reset(15); c = s.cycles; c.max_bounces = 5; c.diffuse_bounces = c.glossy_bounces = c.transmission_bounces = 2; s.view_settings.exposure = .42; s.view_settings.view_transform = 'AgX'; s.view_settings.look = 'AgX - Medium High Contrast'; rng = np.random.default_rng(15)
+    s = zl.reset(15); c = s.cycles; c.max_bounces = 4; c.diffuse_bounces = c.glossy_bounces = c.transmission_bounces = 1; c.adaptive_threshold = .05; s.view_settings.exposure = .42; s.view_settings.view_transform = 'AgX'; s.view_settings.look = 'AgX - Medium High Contrast'; rng = np.random.default_rng(15)
     s.cycles.transparent_max_bounces = 12; zl.world_color('#7a1a1c', .55)
     cam = zl.camera(D); c = cam.data; c.dof.use_dof = True; c.dof.focus_distance = D - .55
     d = c.dof.driver_add('aperture_fstop').driver; v = d.variables.new(); v.name = 'l'; v.targets[0].id_type = 'CAMERA'; v.targets[0].id = c; v.targets[0].data_path = 'lens'; d.expression = 'l/1000/(2*.085)'

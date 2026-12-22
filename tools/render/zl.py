@@ -74,7 +74,7 @@ def world_hdri(name='forest', strength=1.0, rot=(0, 0, 0), bg=None):
     rot in gradi. bg='#hex' = colore visto dalla camera al posto dell'HDRI.
     NB: l'HDRI ha il cielo verso +Z; la camera guarda verso -Z, quindi il cielo illumina ciò che vedi dall'alto."""
     import bpy
-    p = os.path.join(os.path.dirname(bpy.__file__), f'{bpy.app.version[0]}.{bpy.app.version[1]}', 'datafiles', 'studiolights', 'world', name + '.exr')
+    p = os.path.join(bpy.utils.system_resource('DATAFILES'), 'studiolights', 'world', name + '.exr')
     nt = bpy.context.scene.world.node_tree; nt.nodes.clear()
     N, L = nt.nodes, nt.links
     env = N.new('ShaderNodeTexEnvironment'); env.image = bpy.data.images.load(p, check_existing=True)
@@ -231,7 +231,7 @@ def main(n, build=None, details=(), image=None, persp=None, post=None, spp=(28, 
     elif args[0] == 'zoom': png(shot(*map(float, args[1:4]), 600, spp[0]), f'w{n}_zoom.png')
     elif args[0] in ('final', 'medio'):
         medio = args[0] == 'medio'
-        if medio: spp, px = (28, 48, 40), (700, 2600, 1400)
+        if medio: spp, px = ((28, 24, 28) if spp[1] < 20 else (28, 48, 40)), (700, 2600, 1400)   # meno campioni nelle scene pesanti (erba, peli)
         d = os.path.join(ROOT, 'img'); os.makedirs(d, exist_ok=True); only = args[1] if len(args) > 1 else ''
         if only in ('', 'base'):
             a = shot(500, 500, 1000, px[1], spp[1]).astype(np.float32)
