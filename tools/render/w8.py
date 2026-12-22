@@ -210,4 +210,4 @@ def post(a, x, y, w): return zl.bloom(a, w, .10, .7)
 
 
 if __name__ == '__main__':
-    zl.main(8, build, details=[(330, 500, 240)], spp=(28, 72, 56), persp=D, post=post)
+    zl.main(8, build, details=[(330, 500, 240)], spp=(28, 40, 48), persp=D, post=post)

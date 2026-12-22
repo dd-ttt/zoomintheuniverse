@@ -1,5 +1,6 @@
 """4 — Paese europeo visto dal drone: strade, tetti di tegole, giardini, parco con laghetto, campi attorno.
-Tutto procedurale: la pianta (strade → case → particelle) è calcolata in numpy, il suolo è dipinto in numpy, il resto è geometria istanziata."""
+Tutto procedurale: la pianta (strade → case → particelle) è calcolata in numpy, il suolo è dipinto in numpy, il resto è geometria istanziata;
+i prati sono fili d'erba veri (circa 9 milioni, zolle ripetute)."""
 import math, os, random, gc, ctypes
 import numpy as np
 from scipy import ndimage as nd
@@ -194,13 +195,13 @@ def mix(a, b, t):
     return a + (b - a) * np.asarray(t, np.float32)[..., None]
 
 
-def ground(x0, y0, w, n):
+def ground(x0, y0, w, n, keep=False):
     """albedo (radice quadrata, uint8) e rilievo del suolo per il quadrato dato"""
     ras = lambda it: raster(it, x0, y0, w, n); rd = G['roads']; M = {}
     M['side'] = ras([band(p, w_ + 2 * s) for _, w_, s, p in rd if s]); M['road'] = ras([band(p, w_) for _, w_, s, p in rd if s]); M['lane'] = ras([band(p, w_) for _, w_, s, p in rd if not s])
     M['path'] = ras([band(p, q) for p, q in G['paths']] + [('D', *KIOSK, 18)]); M['drive'] = ras(G['drives']); M['patio'] = ras([('P', p, 80 + 60 * c) for p, c in G['patios']] + [('P', rect(256, 456.5, 36, 9, .03), 140)]); M['plaza'] = ras([('P', G['plaza'])])
     cx, cy, cl, cw, ca = COURT; M['court'] = ras([('P', rect(cx, cy, cl, cw, ca), 120), ('P', rect(cx, cy, cl - 17, cw - 14, ca), 255)]); M['bed'] = ras(beds() + G.get('beds', []))
-    M['play'] = ras([('D', PLAY[0], PLAY[1], 27, 130), ('D', PLAY[0] + 20, PLAY[1] + 17, 17, 130), ('D', PLAY[0] - 10, PLAY[1] + 11, 11, 250)]); M['shore'] = ras([('P', (G['pond'] - POND[:2]) * 1.07 + POND[:2])])
+    M['deck'] = ras(G.get('deck', [])); M['play'] = ras([('D', PLAY[0], PLAY[1], 27, 130), ('D', PLAY[0] + 20, PLAY[1] + 17, 17, 130), ('D', PLAY[0] - 10, PLAY[1] + 11, 11, 250)]); M['shore'] = ras([('P', (G['pond'] - POND[:2]) * 1.07 + POND[:2])])
     mk = []                                                                            # segnaletica
     for nm, w_, s, p in rd[:3]:
         T = arclen(p)[-1]; t = 0; mk += [('L', [tuple(v) for v in offset(p, o)], .55, 120) for o in (w_ / 2 - 1.3, -w_ / 2 + 1.3)]
@@ -219,9 +220,9 @@ def ground(x0, y0, w, n):
     cs, sn = math.cos(ca), math.sin(ca); lc = lambda pts: [(cx + a * cs - b * sn, cy + a * sn + b * cs) for a, b in pts]; q1, q2 = 30, 13.6
     for pl in ([(-q1, -q2), (q1, -q2), (q1, q2), (-q1, q2), (-q1, -q2)], [(-q1, -10.4), (q1, -10.4)], [(-q1, 10.4), (q1, 10.4)], [(-16, -10.4), (-16, 10.4)], [(16, -10.4), (16, 10.4)], [(-16, 0), (16, 0)]): st.append(('L', lc(pl), .55))
     M['mark'] = np.maximum(M['mark'], ras(st))
-    rng = np.random.default_rng(8); nl = len(G['houses']) + 2; tint, mang, mper, mstr = rng.uniform(-1, 1, nl), rng.uniform(0, np.pi, nl), rng.uniform(5, 9, nl), rng.random(nl) ** 2; tint[1] = -.15; mstr[1] = .5
+    rng = np.random.default_rng(8); nl = len(G['houses']) + 2; tint, mang, mper, mstr = rng.uniform(-1, 1, nl), rng.uniform(0, np.pi, nl), rng.uniform(5, 9, nl), rng.random(nl) ** 2; tint[1] = -.15; mstr[1] = .5; mper[:] = ZS
     nf = G['nf']; ftype, fang, ftin = rng.permutation(np.arange(nf) % 5), rng.uniform(0, np.pi, nf), rng.uniform(-1, 1, nf); G['ftype'] = ftype
-    C8, B8 = np.empty((n, n, 3), np.uint8), np.empty((n, n), np.uint8); g = (np.arange(n) + .5) / n * w; st = 256
+    C8, B8 = np.empty((n, n, 3), np.uint8), np.zeros((n, n, 3), np.uint8); G['mow'] = (mang, mper); LW = np.empty((n // 2, n // 2, 3), np.uint8); g = (np.arange(n) + .5) / n * w; st = 256
     for r0 in range(0, n, st):
         X, Y = np.meshgrid((x0 + g).astype(np.float32), (y0 + g[r0:r0 + st]).astype(np.float32)); k = {a: b[r0:r0 + st].astype(np.float32) / 255 for a, b in M.items()}
         jx, jy = X + 1.2 * noise(X, Y, 3, 70), Y + 1.2 * noise(X, Y, 3, 71); ij = [np.clip(jy - A0, 0, AW - 1), np.clip(jx - A0, 0, AW - 1)]; I = tuple(a.astype(int) for a in ij); S = lambda A: nd.map_coordinates(A.astype(np.float32), [ij[0] - .5, ij[1] - .5], order=1, mode='nearest')
@@ -232,12 +233,13 @@ def ground(x0, y0, w, n):
         C = C * (1 - .20 * np.where(t == 0, .1, 1) * (fr - .5) + .16 * n1 + .13 * n2 + .10 * n3)[..., None]; C = mix(C, C * .62 + rgb('#5a4a30') * .25, tr * (t != 0) * .7); C = mix(C, rgb('#75733f'), smooth(.1, .7, n2 + n1) * (t == 0) * .5)
         fe = S(G['fedge']); C = mix(C, rgb('#55613a'), smooth(6, 1.5, fe + 4 * n3 + 2 * n2) * .85); bm = .5 * n3 + .5 * fr * (t != 0)
         # prati privati e parco
-        gr = rgb('#587634') * np.stack([1 + .16 * n1 + .15 * n2, 1 + .08 * n1 + .09 * n2, 1 + .10 * n1 + .10 * n2], -1); lw = gr * (1 + .09 * n3 + .13 * n4 + .15 * n5)[..., None]; dz = smooth(.98, 1.08, noise(X, Y, .8, 33) + .1 * n5) * smooth(.25, .6, fbm(X, Y, 22, 34, 3)); lw = mix(lw, rgb('#d6d6c2'), dz * .6)
+        gr = rgb('#587634') * np.stack([1 + .16 * n1 + .15 * n2, 1 + .08 * n1 + .09 * n2, 1 + .10 * n1 + .10 * n2], -1); lw = gr * (1 + .09 * n3 + .13 * n4 + .15 * n5)[..., None]
         ti = tint[lab]; sw_ = np.sign(np.sin((X * np.cos(mang[lab]) + Y * np.sin(mang[lab])) * np.pi / mper[lab])); L_ = lw * (1 + .055 * sw_ * mstr[lab])[..., None] * np.stack([1 + .16 * ti, 1 + .05 * ti, 1 - .1 * ti], -1)
         L_ = mix(L_, rgb('#8c8353') * (1 + .2 * n3)[..., None], smooth(.15, .85, n2 * .9 + .35 * ti + .3 * n1) * np.where(lab == 1, .15, .6)); L_ = mix(L_, rgb('#6c5a3e'), smooth(9, 2, S(G['dh']) + 5 * n3) * .5); C = mix(C, L_, lab > 0)
-        pk = S(G['park']); sp = np.sin((X * .35 + Y * .94) * np.pi / 11); K_ = lw * (1 + .035 * np.sign(sp))[..., None]; K_ = mix(K_, rgb('#85834a') * (1 + .15 * n3)[..., None], smooth(.25, .9, n2 + .5 * n1) * .5)
+        pk = S(G['park']); sp = np.sin((X * math.cos(PK_A) + Y * math.sin(PK_A)) * np.pi / (2 * ZS)); K_ = lw * (1 + .035 * np.sign(sp))[..., None]; K_ = mix(K_, rgb('#85834a') * (1 + .15 * n3)[..., None], smooth(.25, .9, n2 + .5 * n1) * .5)
         K_ = mix(K_, rgb('#6f6240'), (nd.gaussian_filter(k['path'], 5 * n / w) * .8 * smooth(-.6, .6, n2 + n3))); C = mix(C, K_, smooth(.3, .7, pk)); lawn = np.maximum(lab > 0, pk)
         dA = S(G['dA']); C = mix(C, rgb('#7b7049') * (1 + .2 * n3)[..., None], smooth(7, 0, dA + 3 * n3) * .55)      # banchina polverosa
+        if keep: LW[r0 // 2:(r0 + st) // 2] = (np.sqrt(np.clip(C, 0, 1)) * 255 + .5)[::2, ::2]
         # superfici dure
         gv = lambda h, amt=.12: rgb(h) * (1 + amt * n4 + .06 * n5 + .07 * n3 + .08 * n2)[..., None]
         e = lambda m_, s=.0: smooth(.45, .55, k[m_] + s)
@@ -252,7 +254,10 @@ def ground(x0, y0, w, n):
         ln_ = gv('#7d786e', .10) * (1 - .1 * np.exp(-((dA + 6) / 1.7) ** 2))[..., None]; C = mix(C, mix(ln_, rgb('#857a5c'), smooth(-3, 0, dA + 1.5 * n3) * .7), e('lane')); kb = np.exp(-((dA - .4) / .75) ** 2) * e('side'); C = mix(C, asp, e('road')); C = mix(C, rgb('#b3aea4'), kb * .8)
         C = mix(C, rgb('#d9d6cc'), k['mark'] * smooth(-1.1, -.1, n3 + n2 * .6 + .4 * n4) * .85); C = mix(C, gv('#6f6347', .2), e('shore'))
         hard = np.clip(e('road') + e('side') + e('plaza') + e('lane') + (pa > .2) + (k['court'] > .3), 0, 1); bm = bm * (1 - hard) * np.where(lawn > .5, .10, .7) + (1 - hard) * (.24 * n4 + .20 * n5) * (1 + .5 * n2) + .06 * n4 * hard + e('side') * .5
-        C8[r0:r0 + st] = np.sqrt(np.clip(C, 0, 1)) * 255 + .5; B8[r0:r0 + st] = np.clip(bm * .25 + .4, 0, 1) * 255
+        soft = 1 - np.clip(hard + smooth(.3, .6, k['path'] + .2 * n3 * (k['path'] > .01)) + e('drive') + e('bed') + (k['play'] > .3) + e('shore') + e('deck'), 0, 1); wn = np.minimum.reduce([np.hypot(X - a, Y - b) for a, b in ((250, 520), (600, 395))]) + 5 * n2; er = soft * smooth(.35, .65, np.maximum(lawn, wn < 124).astype(np.float32))     # dove crescono i fili d'erba: prati, parco e, vicino ai portali, anche banchine e margini
+        C = mix(C, C * np.array([.50, .43, .36], np.float32) + rgb('#4a3d26') * .10, er)                    # sotto i fili: terra e feltro in ombra
+        C8[r0:r0 + st] = np.sqrt(np.clip(C, 0, 1)) * 255 + .5; B8[r0:r0 + st, :, 0] = np.clip(bm * .25 + .4, 0, 1) * 255; B8[r0:r0 + st, :, 1] = er * 255
+    if keep: G['turf'] = LW, B8[..., 1].copy()
     return C8, B8
 
 
@@ -491,10 +496,10 @@ def materials():
     return M
 
 
-def groundplane(name, x0, y0, w, n, z):
+def groundplane(name, x0, y0, w, n, z, keep=False):
     """quadrato di suolo con la sua texture dipinta"""
     import bpy
-    C, B = ground(x0, y0, w, n); ims = []
+    C, B = ground(x0, y0, w, n, keep); ims = []
     for a in (C, B):
         f = os.path.join(zl.OUT, f'.w4{os.getpid()}.png'); Image.fromarray(a).save(f, compress_level=1); im = bpy.data.images.load(f); im.name = name; im.colorspace_settings.name = 'Non-Color'; im.pack(); os.remove(f); ims.append(im)
     m, b = zl.material(name, rough=.92); nt = m.node_tree; L = nt.links; t = [nt.nodes.new('ShaderNodeTexImage') for _ in ims]; uv = nt.nodes.new('ShaderNodeUVMap')
@@ -502,14 +507,173 @@ def groundplane(name, x0, y0, w, n, z):
     v = nt.nodes.new('ShaderNodeVectorMath'); v.operation = 'MULTIPLY'; L.new(t[0].outputs[0], v.inputs[0]); L.new(t[0].outputs[0], v.inputs[1]); geo = nt.nodes.new('ShaderNodeNewGeometry')
     ns = nt.nodes.new('ShaderNodeTexNoise'); ns.inputs['Scale'].default_value = 95; ns.inputs['Detail'].default_value = 5; ns.inputs['Roughness'].default_value = .8; L.new(geo.outputs['Position'], ns.inputs['Vector'])
     k = nt.nodes.new('ShaderNodeMapRange'); k.inputs[1].default_value = .3; k.inputs[2].default_value = .7; k.inputs[3].default_value = .82; k.inputs[4].default_value = 1.18; L.new(ns.outputs[0], k.inputs[0]); s = nt.nodes.new('ShaderNodeVectorMath'); s.operation = 'SCALE'; L.new(v.outputs[0], s.inputs[0]); L.new(k.outputs[0], s.inputs['Scale']); L.new(s.outputs[0], b.inputs['Base Color'])
-    b.inputs['Specular IOR Level'].default_value = .2; bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Distance'].default_value = .014; bp.inputs['Strength'].default_value = .8; L.new(t[1].outputs[0], bp.inputs['Height']); L.new(bp.outputs[0], b.inputs['Normal'])
+    b.inputs['Specular IOR Level'].default_value = .2; bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Distance'].default_value = .014; bp.inputs['Strength'].default_value = .8; sc_ = nt.nodes.new('ShaderNodeSeparateColor'); L.new(t[1].outputs[0], sc_.inputs[0]); L.new(sc_.outputs[0], bp.inputs['Height']); L.new(bp.outputs[0], b.inputs['Normal'])
     mb = MB(); q = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + w), (x0, y0 + w)]; mb.face([(x, y, z) for x, y in q], (1, 1, 1), 0, [((x - x0) / w, 1 - (y - y0) / w) for x, y in q], up=True); return mb.obj(name, [m])
+
+
+# ------------------------------------------------------------------ prato vero: fili, fiori, pietre
+def nodes(m):
+    """scorciatoie per i nodi: add(tipo, {ingresso: valore o presa}) → nodo"""
+    nt = m.node_tree
+
+    def add(kind, inp=None, **k):
+        n = nt.nodes.new('ShaderNode' + kind)
+        for a, v in k.items(): setattr(n, a, v)
+        for a, v in (inp or {}).items():
+            q = n.inputs[a]
+            if hasattr(v, 'node'): nt.links.new(v, q)
+            else: q.default_value = v
+        return n
+
+    def mixc(f, a, b, mode='MIX'):
+        n = add('Mix', data_type='RGBA', blend_type=mode); A = [q for q in n.inputs if q.type == 'RGBA']
+        for q, v in ((n.inputs['Factor'], f), (A[0], a), (A[1], b)):
+            if hasattr(v, 'node'): nt.links.new(v, q)
+            else: q.default_value = v
+        return [q for q in n.outputs if q.type == 'RGBA'][0]
+    return add, mixc
+
+
+def npmesh(name, V, F, C, mat, smoothed=True):
+    """mesh da matrici numpy (unità di scena, y verso il basso già ribaltata dal chiamante); C = colore RGBA per vertice"""
+    import bpy
+    me = bpy.data.meshes.new(name); me.from_pydata((np.asarray(V, float) / 100).tolist(), [], [tuple(f) for f in F]); c = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT'); c.data.foreach_set('color', np.asarray(C, np.float32).ravel())
+    me.materials.append(mat); me.polygons.foreach_set('use_smooth', np.full(len(me.polygons), smoothed)); me.update(); return me
+
+
+def scatter(name, xy, z, rot, sc, idx, meshes):
+    """istanzia meshes[idx] nei punti xy (unità di scena) con i nodi geometria: centinaia di migliaia di ciuffi in poca memoria"""
+    import bpy
+    n = len(xy); P = np.c_[(xy[:, 0] - 500) / 100, (500 - xy[:, 1]) / 100, np.broadcast_to(z, n) / 100].astype(np.float32); me = bpy.data.meshes.new(name); me.vertices.add(n); me.vertices.foreach_set('co', P.ravel())
+    for nm, a in (('gira', rot), ('scala', sc)): me.attributes.new(nm, 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', np.asarray(a, np.float32).ravel())
+    me.attributes.new('quale', 'INT', 'POINT').data.foreach_set('value', np.asarray(idx, np.int32)); o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o); co = bpy.data.collections.new(name)
+    for i, q in enumerate(meshes): co.objects.link(bpy.data.objects.new(f'{name}_{i:03d}', q))
+    g = bpy.data.node_groups.new(name, 'GeometryNodeTree'); N, L = g.nodes, g.links
+    for d in ('INPUT', 'OUTPUT'): g.interface.new_socket('G', in_out=d, socket_type='NodeSocketGeometry')
+    i, u, k, c = N.new('NodeGroupInput'), N.new('NodeGroupOutput'), N.new('GeometryNodeInstanceOnPoints'), N.new('GeometryNodeCollectionInfo'); c.inputs['Collection'].default_value = co; c.inputs['Separate Children'].default_value = True; c.inputs['Reset Children'].default_value = True; k.inputs['Pick Instance'].default_value = True
+    for nm, t, to in (('gira', 'FLOAT_VECTOR', 'Rotation'), ('scala', 'FLOAT_VECTOR', 'Scale'), ('quale', 'INT', 'Instance Index')): a = N.new('GeometryNodeInputNamedAttribute'); a.data_type = t; a.inputs[0].default_value = nm; L.new(a.outputs[0], k.inputs[to])
+    L.new(i.outputs[0], k.inputs['Points']); L.new(c.outputs[0], k.inputs['Instance']); L.new(k.outputs[0], u.inputs[0]); o.modifiers.new('G', 'NODES').node_group = g; return o
+
+
+def tuft(rng, name, side, mat, dens=28., long=(.9, 1.7), wide=(.10, .17), up=(.35, 1.25), comb=.6, k=4, n=0):
+    """zolla quadrata di lato side, da affiancare come piastrelle: radici uniformi, fili a nastro incurvati; comb = quota di fili pettinati dal tosaerba verso +x"""
+    n = n or int(dens * side * side + .5); X0, Y0 = rng.uniform(-side / 2, side / 2, (2, n)); f = np.where(rng.random(n) < comb, rng.normal(0, .7, n), rng.uniform(0, 2 * np.pi, n)); L = rng.uniform(*long, n) * rng.choice([1, 1, 1, .7, 1.2], n); w = rng.uniform(*wide, n)
+    t = np.linspace(0, 1, k); th = rng.uniform(*up, n)[:, None] + rng.uniform(.1, 1.0, n)[:, None] * t; bend = rng.normal(0, .35, n)[:, None] * t; dx, dy = np.cos(f[:, None] + bend), np.sin(f[:, None] + bend); st = L[:, None] / (k - 1); cum = lambda q: np.concatenate([np.zeros((n, 1)), np.cumsum(q[:, :-1] * st, 1)], 1)
+    X, Y, Z = X0[:, None] + cum(np.sin(th) * dx), Y0[:, None] + cum(np.sin(th) * dy), cum(np.cos(th)); W = w[:, None] * (np.minimum(1, .6 + 2 * t) * (1 - t ** 2.4) + .05) * .5; tw = rng.uniform(-.9, .9, n)[:, None]
+    lx, ly, lz = -dy * np.cos(tw) - np.cos(th) * dx * np.sin(tw), dx * np.cos(tw) - np.cos(th) * dy * np.sin(tw), np.sin(th) * np.sin(tw); C = np.stack([X, Y, Z], -1); S = np.stack([lx, ly, lz], -1) * W[..., None]; V = np.stack([C - S, C + S], 2).reshape(-1, 3)
+    b = np.arange(n)[:, None] * k * 2 + np.arange(k - 1)[None] * 2; F = np.stack([b, b + 1, b + 3, b + 2], -1).reshape(-1, 4); u0, s0 = rng.uniform(0, 200, 2), int(rng.integers(300, 303))
+    v = np.exp(rng.normal(0, .24, n) + .22 * noise(X0 + u0[0], Y0 + u0[1], .8, s0)); h = rng.normal(0, .8, n) + .6 * noise(X0 + u0[1], Y0 + u0[0], 1.3, s0 + 3); dry = np.where(rng.random(n) < .05, rng.uniform(.3, .85, n), 0)
+    q = np.stack([v * (1.05 + .15 * h), v * (1 + .02 * h), v * np.maximum(.3, .98 - .16 * h), dry], -1)[:, None] * np.ones((1, k, 1)); q[..., :3] *= (.42 + .58 * np.minimum(1, t * 1.9))[None, :, None]; q[..., 3] = np.maximum(q[..., 3], (t > .99) * .35)
+    return npmesh(name, V, F, np.repeat(q.reshape(-1, 4), 2, 0), mat)
+
+
+ZS = 6.                                                # lato della zolla grande = larghezza di una striscia del tosaerba
+
+
+def turf(stones):
+    """prato: zolle affiancate senza giunte, orientate come le strisce del tosaerba e suddivise (6 → 1,5 → 0,5) verso i bordi; il colore viene dalla mappa dipinta, quindi chiazze secche e strisce restano dov'erano"""
+    import bpy
+    rng = np.random.default_rng(404); LW, er = G.pop('turf'); f = os.path.join(zl.OUT, f'.w4{os.getpid()}.png'); Image.fromarray(LW).save(f, compress_level=1); im = bpy.data.images.load(f); im.name = 'prato'; im.colorspace_settings.name = 'Non-Color'; im.pack(); os.remove(f)
+    m, b = zl.material('erba', rough=.5); add, mixc = nodes(m); pos = add('NewGeometry').outputs['Position']; uv = add('VectorMath', {0: pos, 1: (1 / 12,) * 3, 2: (.5, .5, 0)}, operation='MULTIPLY_ADD'); tx = add('TexImage', {0: uv.outputs[0]}, image=im, extension='EXTEND').outputs[0]
+    at_ = add('Attribute', attribute_name='Col'); c = add('VectorMath', {0: tx, 1: tx}, operation='MULTIPLY').outputs[0]; c = add('VectorMath', {0: c, 1: at_.outputs['Color']}, operation='MULTIPLY').outputs[0]; c = add('VectorMath', {0: c, 'Scale': GAIN}, operation='SCALE').outputs[0]; c = mixc(at_.outputs['Alpha'], c, lin('#a89a62'))
+    b.inputs['Specular IOR Level'].default_value = .35; m.node_tree.links.new(c, b.inputs['Base Color']); tr = add('BsdfTranslucent', {0: mixc(.35, c, lin('#a9c23c'))}); o = next(n for n in m.node_tree.nodes if n.type == 'OUTPUT_MATERIAL'); m.node_tree.links.new(add('MixShader', {0: .32, 1: b.outputs[0], 2: tr.outputs[0]}).outputs[0], o.inputs[0])
+    lib = [tuft(rng, f'zg{i}', ZS, m) for i in range(10)] + [tuft(rng, f'zm{i}', ZS / 4, m) for i in range(10)] + [tuft(rng, f'zp{i}', ZS / 12, m, long=(.7, 1.45)) for i in range(12)] + [tuft(rng, f'za{i}', .5, m, long=(1.5, 2.8), wide=(.12, .19), up=(.15, .9), comb=.2, k=6, n=18) for i in range(6)]
+    k = er.shape[0] / AW; msk = er > 128
+    for x, y, a, q, _ in stones: i, j = (int((v - A0) * k) for v in (y, x)); w = np.s_[i - 12:i + 13, j - 12:j + 13]; yy, xx = np.mgrid[i - 12:i + 13, j - 12:j + 13]; msk[w] &= np.hypot((xx + .5) / k + A0 - x, (yy + .5) / k + A0 - y) > q * 1.02
+    up = (np.arange(er.shape[0]) / k).astype(int); lb = G['lab'][up][:, up]; brd = (lb != np.roll(lb, 1, 0)) | (lb != np.roll(lb, 1, 1)); d1, d2 = ((nd.distance_transform_edt(q) / k).astype(np.float32) for q in (msk, msk & ~brd)); del brd
+    S = lambda A, x, y: nd.map_coordinates(A, [(y - A0) * k - .5, (x - A0) * k - .5], order=1, mode='nearest'); lab_ = lambda x, y: lb[np.clip(((y - A0) * k).astype(int), 0, len(lb) - 1), np.clip(((x - A0) * k).astype(int), 0, len(lb) - 1)]; out = []; mang = G['mow'][0]
+    for l in np.unique(lb[msk]):
+        ys, xs = np.nonzero((lb == l) & msk); xs, ys = xs[::3] / k + A0, ys[::3] / k + A0; th = (PK_A if l == 0 else mang[l]) + math.pi / 2; c, s = math.cos(th), math.sin(th); xy = lambda u, v: (u * c - v * s, u * s + v * c); u, v = xs * c + ys * s, ys * c - xs * s
+        gu, gv = (np.arange(math.floor(q.min() / ZS), math.floor(q.max() / ZS) + 1) for q in (u, v)); iu, iv = (q.ravel() for q in np.meshgrid(gu, gv)); u, v = (iu + .5) * ZS, (iv + .5) * ZS; row = iv
+        for lev, side in enumerate((ZS, ZS / 4, ZS / 12)):
+            x, y = xy(u, v)
+            if lev < 2: ok = (S(d2, x, y) > side * .72) & (lab_(x, y) == l)
+            else: ok = (S(d1, x, y) > .10) & (lab_(x, y) == l)
+            n = ok.sum(); half = np.where((row[ok] // 2 if l == 0 else row[ok]) % 2 == 0, 0, math.pi); out.append(np.c_[x[ok], y[ok], -th + half + (rng.uniform(0, 6.28, n) * (rng.random(n) < .4) if lev == 2 else 0), np.full(n, lev), np.ones(n)])
+            if lev == 2: break
+            m_ = 4 if lev == 0 else 3; o_ = (np.arange(m_) + .5) / m_ * side - side / 2; ou, ov = (q.ravel() for q in np.meshgrid(o_, o_)); u, v, row = (u[~ok][:, None] + ou).ravel(), (v[~ok][:, None] + ov).ravel(), np.repeat(row[~ok], m_ * m_); x, y = xy(u, v); q = S(d1, x, y) > -side; near = lab_(x, y) == l
+            if lev == 0: near |= S(d2, x, y) < 1.5
+            u, v, row = u[near & q], v[near & q], row[near & q]
+    A = np.concatenate(out); cnt = np.bincount(A[:, 3].astype(int))
+
+    def grid(s):
+        n = int(900 / s); u, v = np.meshgrid(np.arange(n), np.arange(int(n / .866))); P = np.stack([50 + (u + .5 * (v % 2)) * s, 50 + v * s * .866], -1).reshape(-1, 2); P += rng.uniform(-.4, .4, P.shape) * s; return P[msk[tuple(((P[:, i] - A0) * k).astype(int) for i in (1, 0))]]
+    P = grid(.75); d = S(d1, *P.T); lg = fbm(P[:, 0], P[:, 1], 9, 61, 2); e = [P[(d > .1) & (d < 1.0) & (rng.random(len(P)) < .10 + .5 * (lg > .25))]]; P = grid(2.4); lg = fbm(P[:, 0], P[:, 1], 14, 62, 3); e.append(P[(S(d1, *P.T) > .6) & (rng.random(len(P)) < .02 + .16 * smooth(.2, .7, lg))])      # ciuffi più alti ai bordi e qua e là
+    A = np.concatenate([A] + [np.c_[p, rng.uniform(0, 6.28, len(p)), np.full(len(p), 3), np.full(len(p), q)] for p, q in zip(e, (.7, .55))]); n = len(A); lv = A[:, 3].astype(int); hz = np.clip(1 + .2 * fbm(A[:, 0], A[:, 1], 9, 63, 2), .75, 1.25) * np.clip(.62 + .5 * S(d1, A[:, 0], A[:, 1]), .62, 1)
+    scatter('Prato', A[:, :2], 0., np.c_[np.zeros((n, 2)), A[:, 2]], np.c_[A[:, 4], A[:, 4] * rng.choice([-1, 1], n), A[:, 4] * hz], np.array([0, 10, 20, 32])[lv] + (rng.random(n) * np.array([10, 10, 12, 6])[lv]).astype(int), lib); print('[zl] zolle', n, cnt)
+    # fiori: margherite e trifoglio nelle stesse macchie di prima
+    m, b = zl.material('fiore', rough=.6); add, mixc = nodes(m); c = add('Attribute', attribute_name='Col').outputs['Color']; m.node_tree.links.new(c, b.inputs['Base Color']); b.inputs['Specular IOR Level'].default_value = .2; o = next(n for n in m.node_tree.nodes if n.type == 'OUTPUT_MATERIAL'); m.node_tree.links.new(add('MixShader', {0: .25, 1: b.outputs[0], 2: add('BsdfTranslucent', {0: c}).outputs[0]}).outputs[0], o.inputs[0])
+    fl = [daisy(rng, f'marg{i}', m) for i in range(6)] + [clover(rng, f'trif{i}', m) for i in range(5)] + [daisy(rng, f'ranu{i}', m, True) for i in range(2)]
+    P = grid(.62); pz = fbm(P[:, 0], P[:, 1], 22, 34, 3); d = S(d1, *P.T); kd = noise(P[:, 0], P[:, 1], 17, 64); u = rng.random(len(P)); ok = (d > .35) & (u < .001 + .13 * smooth(.22, .62, pz)); P, kd = P[ok], kd[ok]; n = len(P); q = rng.random(n); idx = np.where(q < .03, 11 + rng.integers(0, 2, n), np.where(q < .5 + .45 * np.sign(kd), 6 + rng.integers(0, 5, n), rng.integers(0, 6, n))); s_ = rng.uniform(.6, 1.1, n)
+    scatter('Fiori', P, 0., np.c_[rng.normal(.10, .22, n), rng.normal(-.10, .22, n), rng.uniform(0, 6.28, n)], np.c_[s_, s_, rng.uniform(.8, 1.1, n)], idx, fl); print('[zl] fiori', n)
+
+
+PK_A = math.atan2(.94, .35)                            # normale alle strisce del parco
+GAIN = 2.35                                            # i fili si fanno ombra a vicenda: compensazione, così la luminosità media resta quella della mappa dipinta
+
+
+def stalk(h, r=.022, c=(.10, .17, .04)):
+    a = np.arange(5) / 5 * 2 * np.pi; V = np.concatenate([np.c_[r * np.cos(a), r * np.sin(a), np.full(5, z)] for z in (0, h)]); F = [(i, (i + 1) % 5, 5 + (i + 1) % 5, 5 + i) for i in range(5)]; return V, F, np.tile([*c, 1], (10, 1))
+
+
+def dome(R, z0, sq, c0, c1, seed, nu=9, nv=5, bump=.12):
+    """capolino: mezza sfera granulosa"""
+    q = np.random.default_rng(seed); V, F, C = [], [], []
+    for j in range(nv + 1):
+        for i in range(nu): p = j / nv * math.pi * .62; a = 2 * math.pi * (i + .5 * (j % 2)) / nu; k = 1 + q.uniform(-bump, bump); V.append((R * k * math.sin(p) * math.cos(a), R * k * math.sin(p) * math.sin(a), z0 + R * sq * k * math.cos(p))); t = q.uniform(0, 1); C.append([*(np.array(c0) * (1 - t) + np.array(c1) * t), 1])
+    for j in range(nv):
+        for i in range(nu): b = (i + (j % 2)) % nu; F += [(j * nu + i, (j + 1) * nu + (i + (j % 2)) % nu, (j + 1) * nu + (i - 1 + (j % 2)) % nu), (j * nu + i, j * nu + (i + 1) % nu, (j + 1) * nu + b)]
+    return np.array(V), F, np.array(C)
+
+
+def join(parts, name, m):
+    V, F, C, n = [], [], [], 0
+    for v, f, c in parts: V.append(v); F += [tuple(i + n for i in q) for q in f]; C.append(c); n += len(v)
+    return npmesh(name, np.concatenate(V), F, np.concatenate(C), m, False)
+
+
+def daisy(rng, name, m, yellow=False):
+    """margheritina (o ranuncolo): petali separati, bottone giallo, gambo"""
+    h = rng.uniform(.75, 1.0); R = rng.uniform(.36, .46) * (.8 if yellow else 1); n = 5 if yellow else int(rng.integers(13, 18)); V, F, C = [], [], []; w = .95 if yellow else .26; white = np.array(lin('#e9c21c' if yellow else '#f1f0ea')[:3])
+    for i in range(n):
+        a = 2 * math.pi * (i + rng.uniform(-.2, .2)) / n; L = R * rng.uniform(.86, 1.08); up = rng.uniform(-.05, .28); c, s = math.cos(a), math.sin(a); b = len(V); k = white * rng.uniform(.82, 1.05)
+        for u, q in ((.18, .45), (.55, .95), (.88, .9), (1.0, .35)):
+            for sg in (-1, 1): x, y = L * u, sg * R * w * q * .5; V.append((x * c - y * s, x * s + y * c, h + R * up * u * u + .01 * (i % 2))); C.append([*(k * (.72 + .28 * min(1, u * 1.6))), 1])
+        F += [(b + 2 * j, b + 2 * j + 2, b + 2 * j + 3, b + 2 * j + 1) for j in range(3)]
+    return join([(np.array(V), F, np.array(C)), dome(R * .30, h, .7, lin('#c98f10')[:3], lin('#edc12a')[:3], int(rng.integers(1e6))), stalk(h)], name, m)
+
+
+def clover(rng, name, m):
+    """trifoglio bianco: capolino tondo di piccoli fiori, più rosato e spento in basso"""
+    h = rng.uniform(.6, .85); R = rng.uniform(.22, .30); q = [stalk(h)]
+    for i in range(34):
+        z = 1 - 1.45 * (i + .5) / 34; a = i * 2.39996; s = math.sqrt(max(0, 1 - z * z)); d = np.array([s * math.cos(a), s * math.sin(a), z]) + rng.normal(0, .06, 3); d /= np.linalg.norm(d); e = np.cross(d, [0, .3, 1]); e /= np.linalg.norm(e); g_ = np.cross(d, e); c = np.array(lin('#efece0')[:3]) * (.72 + .28 * max(0, z)) * rng.uniform(.8, 1.06) * (np.array([1, .88, .84]) if z < .1 else 1); T = np.array([0, 0, h])
+        q.append((np.array([T + d * R * .45 + e * .035 * k_ + g_ * .035 * l_ for k_, l_ in ((-1, -1), (1, -1), (1, 1), (-1, 1))] + [T + d * R * rng.uniform(.92, 1.12) + g_ * .02]), [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], np.c_[np.vstack([np.tile(c * .55, (4, 1)), c * 1.05]), np.ones(5)]))
+    return join(q, name, m)
+
+
+def flags(stones):
+    """passi giapponesi: lastre di pietra spaccata, tutte diverse, con bordo smussato, crepe, licheni e terra negli spigoli"""
+    import bpy
+    m, b = zl.material('lastra', rough=.9); add, mixc = nodes(m); L = m.node_tree.links; pos = add('NewGeometry').outputs['Position']; at_ = add('Attribute', attribute_name='Col'); rn = add('ObjectInfo').outputs['Random']; nz = lambda s, d=5, r=.6: add('TexNoise', {'Vector': pos, 'Scale': s, 'Detail': d, 'Roughness': r}).outputs[0]; rg = lambda v, a, b_, c=0., d=1.: add('MapRange', {0: v, 1: a, 2: b_, 3: c, 4: d}).outputs[0]
+    big, fine = nz(62, 6, .62), nz(240, 4, .7); warp = add('VectorMath', {0: pos, 1: add('VectorMath', {0: add('TexNoise', {'Vector': pos, 'Scale': 70.}).outputs['Color'], 'Scale': .02}, operation='SCALE').outputs[0]}).outputs[0]; crack = rg(add('TexVoronoi', {'Vector': warp, 'Scale': 27.}, feature='DISTANCE_TO_EDGE').outputs[0], .0, .022, 1, 0)
+    base = mixc(rn, lin('#a39d92'), lin('#b0a088')); c = mixc(rg(big, .40, .60), mixc(.55, base, lin('#5f5a52')), base); c = mixc(rg(fine, .36, .52, .55, 0), c, lin('#4c463e')); c = mixc(rg(fine, .60, .68, 0, .55), c, lin('#ddd6c8')); c = mixc(rg(nz(95, 3, .5), .60, .64, 0, .6), c, lin('#c3c0a2')); c = mixc(add('Math', {0: crack, 1: rg(nz(33, 2), .50, .60, 0, .6)}, operation='MULTIPLY').outputs[0], c, lin('#514a3f'))
+    mo = add('Math', {0: at_.outputs['Alpha'], 1: rg(nz(85, 4, .65), .42, .52)}, operation='MULTIPLY').outputs[0]; c = mixc(mo, c, lin('#4a5228')); c = add('VectorMath', {0: c, 1: at_.outputs['Color']}, operation='MULTIPLY').outputs[0]; L.new(c, b.inputs['Base Color']); b.inputs['Specular IOR Level'].default_value = .3
+    bp = add('Bump', {'Strength': .8, 'Distance': .005, 'Height': add('Math', {0: rg(big, .35, .65), 1: add('Math', {0: crack, 1: .5}, operation='MULTIPLY').outputs[0]}, operation='SUBTRACT').outputs[0]}); L.new(bp.outputs[0], b.inputs['Normal'])
+    rng = np.random.default_rng(78); na, prof = 96, ((0, 1), (.2, 1), (.4, 1), (.6, 1), (.76, 1), (.87, .99), (.93, .95), (.97, .82), (1., .5), (1.015, 0))
+    for i, (x, y, a, R, k) in enumerate(stones):
+        t = np.arange(na) / na * 2 * np.pi; nc = int(rng.integers(5, 8)); ca = (np.arange(nc) + rng.uniform(-.34, .34, nc)) / nc * 2 * np.pi; cr = rng.uniform(.80, 1.06, nc); ro = np.min([q / np.maximum(np.cos(t - p), .05) for p, q in zip(ca, cr)], 0); ro = nd.gaussian_filter1d(np.minimum(ro, 1.3), 1.3, mode='wrap'); ro *= 1 + .016 * np.sin(6 * t + i) + .012 * np.sin(11 * t + 2 * i) + .012 * nd.gaussian_filter1d(rng.normal(size=na), 1, mode='wrap'); ro *= R * 1.04 / np.sqrt((ro ** 2).mean())
+        V, C = [], []; tl = rng.normal(0, .035, 2)
+        for s, z in prof:
+            u, v = ro * s * np.cos(t), ro * s * np.sin(t); un = .05 * np.sin(2.3 * u + i) * np.cos(1.9 * v - i) + .03 * np.sin(5.1 * u - v + i); V.append(np.c_[u, v, (.74 + un + tl[0] * u + tl[1] * v) * z]); C.append(np.c_[np.full((na, 3), k * (.8 if s > .95 else 1.)), np.full(na, smooth(.72, 1., s))])
+        F = [(j * na + e, (j + 1) * na + e, (j + 1) * na + (e + 1) % na, j * na + (e + 1) % na) for j in range(len(prof) - 1) for e in range(na)]; me = npmesh(f'lastra{i}', np.concatenate(V), F, np.concatenate(C), m); o = bpy.data.objects.new(me.name, me); o.location = ((x - 500) / 100, (500 - y) / 100, 0); o.rotation_euler = (0, 0, a); bpy.context.collection.objects.link(o)
 
 
 # ------------------------------------------------------------------ scena
 def build():
     import bpy
     s = zl.reset(4); R = random.Random(4); r = np.random.default_rng(4); plan(); trim(); zl.world_color('#a9c1e2', .74); zl.sun((-1, .92, 1.25), 4.6, .6, (1, .93, .82)); M = materials(); col = bpy.context.collection; s.view_settings.exposure = .08
+    s.cycles.debug_use_spatial_splits = True; s.cycles.max_bounces = 6; s.cycles.diffuse_bounces = 2; s.cycles.transmission_bounces = 4; s.cycles.adaptive_threshold = .05; s.cycles.adaptive_min_samples = 14          # erba: rimbalzi corti e BVH adatto ai fili sottili
     H = G['houses']; V = vegetation(M['leaf'], None, M['petal']); V['tree'] = V['tree'][:7] * 3 + V['tree'][7:]
 
     def inst(me, x, y, z=0., rot=None, sc=1., c=None):
@@ -566,11 +730,11 @@ def build():
         for _ in range(tries):
             k = R.randrange(len(ys)); y, x = ys[k], xs[k]
             if dh[y, x] > clr * .8 + 2 and dA[y, x] > clr * .7 + 6 and not taken[y, x]: yy_, xx_ = np.ogrid[max(0, y - 30):y + 30, max(0, x - 30):x + 30]; k = np.s_[max(0, y - 30):y + 30, max(0, x - 30):x + 30]; taken[k] |= np.hypot(yy_ - y, xx_ - x) < clr * .9; return x + A0 + .5, y + A0 + .5
-    cand = {i: np.nonzero((lab == i) & (dh > 5)) for i in range(1, len(H) + 1)}; nb = []
+    cand = {i: np.nonzero((lab == i) & (dh > 5)) for i in range(1, len(H) + 1)}; nb = []; deck = []
     for i, h in enumerate(H, 1):
         if i == 1 or len(cand[i][0]) < 120: continue
         ar = len(cand[i][0]); 
-        if R.random() < .30 and ar > 1500 and (c := spot(i, 15)): T = frame(*c, h['a']); it.box(T, -13.5, 13.5, -8.5, 8.5, 0, .6, shade('#c3b8a4', 1), 0); pool.face([T(u, v, .8) for u, v in ((-11, -6), (11, -6), (11, 6), (-11, 6))], (1, 1, 1), 0, up=True); [it.box(T, u, u + 3.4, 9.5, 16.5, 1.4, 2.2, shade('#e4dfd4', 1), 0) for u in (-6, 1)]
+        if R.random() < .30 and ar > 1500 and (c := spot(i, 15)): T = frame(*c, h['a']); deck.append(('P', rect(*c, 27.6, 17.6, h['a']))); it.box(T, -13.5, 13.5, -8.5, 8.5, 0, .6, shade('#c3b8a4', 1), 0); pool.face([T(u, v, .8) for u, v in ((-11, -6), (11, -6), (11, 6), (-11, 6))], (1, 1, 1), 0, up=True); [it.box(T, u, u + 3.4, 9.5, 16.5, 1.4, 2.2, shade('#e4dfd4', 1), 0) for u in (-6, 1)]
         if R.random() < .5 and (c := spot(i, 9)): hs = dict(x=c[0], y=c[1], l=R.uniform(11, 17), w=R.uniform(9, 12), a=h['a'] + R.choice([0, 1.57])); T = frame(hs['x'], hs['y'], hs['a']); mb.box(T, -hs['l'] / 2, hs['l'] / 2, -hs['w'] / 2, hs['w'] / 2, 0, 10, shade('#8f7355', 1), WALL, top=False); roof(mb, T, hs['l'], hs['w'], 10, .5, 'gable', R.choice(['#5b564f', '#7a4b38', '#6d6a60']), SLATE, R, ov=1)
         if R.random() < .22 and (c := spot(i, 9)): T = frame(*c, 0); it.disc(T, 0, 0, 7.5, 3.6, 4, shade('#2f5e9a', 1), 0, 18); it.disc(T, 0, 0, 6.2, 4.05, 4.1, shade('#15171a', 1), 0, 18)
         if 'patio' in h:
@@ -583,12 +747,12 @@ def build():
             if c := spot(i, q_ * .8): inst(R.choice(V['con']), *c, 0, None, q_ * .62 / 100) if t > .88 else inst(R.choice(V['tree']), *c, 0, None, (q_ / 100, q_ / 100 * R.uniform(.85, 1.15), q_ / 100 * R.uniform(.8, 1.15)))
         for _ in range(int(ar / 260)):
             if c := spot(i, 3.5, 12): inst(R.choice(V['bush'] + V['flower']), *c, 0, None, R.uniform(.022, .05))
-    G['beds'] = nb
+    G['beds'] = nb; G['deck'] = deck
     # --- giardino privato (portale 0): aiuole fiorite, melo, pietre
     x, y = g[0], g[1]; B = low(beds()) > 0; ys, xs = np.nonzero(B)
     for k in r.choice(len(ys), 230): inst(R.choice(V['flower'] * 2 + V['bush'][:3]), xs[k] + A0 + R.random(), ys[k] + A0 + R.random(), 0, None, R.uniform(.018, .036))
     inst(V['tree'][1], x - 36, y + 34, 0, None, .15); inst(V['tree'][3], x + 43, y + 41, 0, None, .12); inst(V['con'][1], x + 46, y - 44, 0, None, .055)
-    for i in range(9): t = i / 8; it.disc(frame(x - 6 + 10 * math.sin(t * 3), y - 50 + 38 * t, R.random()), 0, 0, 1.9 * R.uniform(.85, 1.1), 0, .35, shade('#a59c8e', R.uniform(.85, 1.1)), 0, 7)
+    stones = [(x - 6 + 10 * math.sin(i / 8 * 3), y - 50 + 38 * i / 8, 6.283 * R.random(), 1.9 * R.uniform(.85, 1.1), R.uniform(.85, 1.1)) for i in range(9)]; flags(stones)
     # --- parco: alberi a gruppi, mai sul prato del portale 1
     pk = G['park']; hard = (low([band(p, q + 9) for p, q in G['paths']] + [('P', (G['pond'] - POND[:2]) * 1.1 + POND[:2]), ('P', rect(*COURT[:2], COURT[2] + 12, COURT[3] + 12, COURT[4])), ('D', PLAY[0] + 6, PLAY[1] + 6, 40), ('D', *KIOSK, 30), ('D', LAWN[0], LAWN[1], 78)]) > 0); ok = pk & ~hard & (dA > 12); dn = fbm(xx, yy, 95, 55, 2); n = 0; pt = []
     ys, xs = np.nonzero(ok)
@@ -633,7 +797,7 @@ def build():
     for _ in range(12): inst(R.choice(pm), R.uniform(515, 660), R.uniform(235, 262))
     mb.obj('Case', [M[k] for k in ('tile', 'slate', 'wall', 'glass', 'paint')]); it.obj('Oggetti', [M['paint']]); w.obj('Acqua', [M['water']]); pool.obj('Piscine', [M['pool']])
     # --- suolo: mappa generale + due riquadri ad alta risoluzione attorno ai portali
-    groundplane('suolo', A0, A0, AW, 3000, 0); trim(); groundplane('p0', 250 - 128, 520 - 128, 256, 1500, .12); groundplane('p1', 600 - 128, 395 - 128, 256, 1500, .12)
+    groundplane('suolo', A0, A0, AW, 3000, 0, True); trim(); turf(stones); trim(); groundplane('p0', 250 - 128, 520 - 128, 256, 1500, .12); groundplane('p1', 600 - 128, 395 - 128, 256, 1500, .12)
     bl = MB(); ys, xs = np.nonzero(np.isin(G['field'], np.nonzero((G['ftype'] == 1) | (G['ftype'] == 4))[0]) & (rad > 398) & (rad < 500) & (dA > 14) & (fe > 16) & (lab == 0) & ~pk)
     for k in r.permutation(len(ys))[:70]:
         T = frame(xs[k] + A0, ys[k] + A0, R.uniform(0, 3.1)); a = [math.pi * i / 6 for i in range(7)]; [bl.face([T(u0, -2.2 * math.cos(p), 1 + 2.2 * math.sin(p)), T(u1, -2.2 * math.cos(p), 1 + 2.2 * math.sin(p)), T(u1, -2.2 * math.cos(q), 1 + 2.2 * math.sin(q)), T(u0, -2.2 * math.cos(q), 1 + 2.2 * math.sin(q))], shade('#a8925a', R.uniform(.8, 1.1)), 0, up=True) for p, q in zip(a, a[1:]) for u0, u1 in ((-2, 2),)]
@@ -647,4 +811,4 @@ def post(a, x, y, w):
 
 
 if __name__ == '__main__':
-    zl.main(4, build, persp=PERSP, post=post, details=[(250, 520, 240), (600, 395, 240)])
+    zl.main(4, build, persp=PERSP, post=post, details=[(250, 520, 240), (600, 395, 240)], spp=(28, 32, 36))

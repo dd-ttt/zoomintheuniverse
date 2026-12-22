@@ -69,6 +69,7 @@ class Geo:
         """Ellissoide; fn(v) può deformare i punti della sfera unitaria."""
         u = np.linspace(0, np.pi, seg // 2 + 1)[:, None]; th = (np.arange(seg) / seg * 2 * np.pi)[None]
         v = np.stack([np.sin(u) * np.cos(th), np.sin(u) * np.sin(th), np.cos(u) * np.ones_like(th)], -1).reshape(-1, 3)
+        if callable(a): a = a(v)
         if fn: v = fn(v)
         v = v * np.asarray(r)
         if rot is not None: v = v @ np.array(rot).T
@@ -131,22 +132,29 @@ def map_size(): return 2700 if {'final', 'medio'} & set(sys.argv) else 1500     
 
 
 def curve_dist(X, Y, curves):
-    """Distanza da un insieme di curve [(pts, raggi)] → (distanza, raggio del punto più vicino)."""
-    p, r = [], []
+    """Distanza da un insieme di curve [(pts, raggi)] → (distanza, raggio del punto più vicino). La distanza è dal segmento, non dal
+    campione: altrimenti lungo le nervature si vede una zigrinatura regolare."""
+    p, r, g = [], [], []
     for q, w in curves:
         d = np.hypot(*np.diff(q, axis=0).T); s = np.concatenate([[0], np.cumsum(d)]); t = np.arange(0, s[-1], .012)
-        p.append(np.stack([np.interp(t, s, q[:, 0]), np.interp(t, s, q[:, 1])], 1)); r.append(np.interp(t, s, w))
-    p = np.vstack(p); r = np.concatenate(r); d, i = cKDTree(p).query(np.stack([X.ravel(), Y.ravel()], 1), workers=-1)
-    return d.reshape(X.shape).astype(np.float32), r[i].reshape(X.shape).astype(np.float32)
+        a = np.stack([np.interp(t, s, q[:, 0]), np.interp(t, s, q[:, 1])], 1); u = np.gradient(a, axis=0) if len(a) > 1 else np.ones_like(a); p.append(a); g.append(u / (np.linalg.norm(u, axis=1, keepdims=True) + 1e-9)); r.append(np.interp(t, s, w))
+    p, g, r = np.vstack(p), np.vstack(g), np.concatenate(r); tree = cKDTree(p); x, y = X.ravel(), Y.ravel(); d = np.empty(x.size, np.float32); rr = np.empty(x.size, np.float32)
+    for a in range(0, x.size, 1 << 20):
+        b = slice(a, a + (1 << 20)); i = tree.query(np.stack([x[b], y[b]], 1), workers=-1)[1]; vx, vy = x[b] - p[i, 0], y[b] - p[i, 1]
+        d[b] = np.hypot(vx * g[i, 1] - vy * g[i, 0], np.maximum(np.abs(vx * g[i, 0] + vy * g[i, 1]) - .0075, 0)); rr[b] = r[i]
+    return d.reshape(X.shape), rr.reshape(X.shape)
 
 
-def cells_dist(X, Y, step, seed, jitter=.42):
-    """Voronoi: distanza dal bordo della cella + indice casuale della cella."""
+def cells_dist(X, Y, step, seed, jitter=.42, near=6):
+    """Voronoi: distanza esatta dal bordo della cella (minimo sulle bisettrici con i vicini: con il solo secondo punto più vicino
+    la distanza salta e il rilievo si riempie di graffi dritti) + indice casuale della cella."""
     rng = np.random.default_rng(seed); g = np.arange(-E - 1, E + 1, step); gx, gy = np.meshgrid(g, g); gx = gx + (np.arange(len(g)) % 2)[:, None] * step / 2
-    q = np.stack([gx, gy], -1).reshape(-1, 2) + rng.uniform(-jitter, jitter, (gx.size, 2)) * step
-    d, i = cKDTree(q).query(np.stack([X.ravel(), Y.ravel()], 1), k=2, workers=-1)
-    e = (d[:, 1] ** 2 - d[:, 0] ** 2) / (2 * np.linalg.norm(q[i[:, 0]] - q[i[:, 1]], axis=1) + 1e-9)
-    return e.reshape(X.shape).astype(np.float32), rng.uniform(0, 1, len(q))[i[:, 0]].reshape(X.shape).astype(np.float32)
+    q = np.stack([gx, gy], -1).reshape(-1, 2) + rng.uniform(-jitter, jitter, (gx.size, 2)) * step; val = rng.uniform(0, 1, len(q)); tree = cKDTree(q)
+    x, y = X.ravel(), Y.ravel(); e = np.empty(x.size, np.float32); c = np.empty(x.size, np.float32)
+    for a in range(0, x.size, 1 << 20):                          # a blocchi: poca memoria
+        b = slice(a, a + (1 << 20)); d, i = tree.query(np.stack([x[b], y[b]], 1), k=near, workers=-1); L = np.linalg.norm(q[i[:, 1:]] - q[i[:, :1]], axis=2)
+        e[b] = ((d[:, 1:] ** 2 - d[:, :1] ** 2) / (2 * L + 1e-9)).min(1); c[b] = val[i[:, 0]]
+    return e.reshape(X.shape), c.reshape(X.shape)
 
 
 def tex_image(nt, path, vec, color=True):
@@ -213,49 +221,54 @@ class Leaf:
 
     def maps(L, n, win):
         x0, x1, y0, y1 = win; X, Y = np.meshgrid(np.linspace(x0, x1, n, dtype=np.float32), np.linspace(y0, y1, n, dtype=np.float32)); noi = lambda *a: noise(n, *a, win=win); m1, m2, m3 = L.veins
-        wx, wy = noi(22, 1, 2) * .045, noi(22, 2, 2) * .045; Xw, Yw = X + wx, Y + wy
+        wx, wy = noi(22, 1, 2) * .045, noi(22, 2, 2) * .045; ux, uy = wx + noi(95, 21, 2) * .011, wy + noi(95, 22, 2) * .011; Xw, Yw = X + wx, Y + wy
         d1, r1 = curve_dist(X, Y, m1); d2, r2 = curve_dist(X + wx * .4, Y + wy * .4, m2); d3, r3 = curve_dist(Xw, Yw, m3)
-        d4, c4 = cells_dist(Xw, Yw, .155, 4); d5, _ = cells_dist(X + wx * 1.4, Y + wy * 1.4, .058, 5)
+        d4, c4 = cells_dist(X + ux, Y + uy, .155, 4); d5, _ = cells_dist(X + ux * 1.4, Y + uy * 1.4, .058, 5); c4 = (c4 - .5) * zl.smooth(0, .055, d4)
         ga = lambda d, w: np.exp(-(d / w) ** 2)
-        big = np.minimum(np.minimum(d1 - .05, d2), d3)
-        h = .080 * (1 - ga(np.minimum(d1, d2), .42)) + .030 * zl.smooth(0, .22, big) + .0085 * zl.smooth(0, .060, np.minimum(d4, big)) + .0022 * zl.smooth(0, .02, d5)
+        big = np.minimum(np.minimum(d1 - .05, d2), d3); core = np.maximum(np.maximum(ga(d1, .13 * r1), ga(d2, r2 * 1.5)), .7 * ga(d3, r3 * 1.5))      # sulle nervature niente cellule: fibre lisce, nel senso della lunghezza
+        fib = np.cos((np.minimum(d1, d2) + .010 * noi(60, 23, 3)) * 2 * np.pi / .019) * np.maximum(ga(d1, .12 * r1), ga(d2, r2 * 1.2))
+        h = .080 * (1 - ga(np.minimum(d1, d2), .42)) + .030 * zl.smooth(0, .22, big) + .0085 * zl.smooth(0, .060, np.minimum(d4, big)) + .0015 * zl.smooth(0, .019, d5) * (1 - core)
         h -= .13 * ga(d1, .30 * r1) + .045 * ga(d2, r2 * 2.0); h += .15 * ga(d1, .088 * r1) + .030 * ga(d2, r2 * .75)       # solco + cordone rilevato
-        h += .003 * (c4 - .5) + .0012 * noi(170, 8, 2)
+        h += .003 * c4 + .0005 * noi(170, 8, 2) * (1 - .8 * core) + .0007 * fib
         R = np.hypot(X, Y); low = .20 * noi(3, 9, 2) + .05 * noi(9, 19, 2) - .035 * np.clip(R - 3.6, 0, None) ** 2
         H = h + low
         # --- colore (sRGB, poi albedo)
         v1 = ga(d1, .085 * r1); v2 = ga(d2, r2 * .8); v3 = ga(d3, r3 * .9); v4 = ga(d4, .012); v5 = ga(d5, .006)
         c = lambda s: np.array(lin(s)[:3], np.float32)
         k = np.clip(.5 + .5 * noi(5, 12, 4), 0, 1)[..., None]; col = c('#174a10') * (1 - k) + c('#286519') * k
-        col = col * (1 + .16 * (c4 - .5))[..., None]; halo = (.5 * ga(d1, .22) + .35 * ga(d2, .10) + .22 * ga(d3, .045))[..., None]; col = col * (1 - halo) + c('#407725') * halo
+        col = col * (1 + .16 * c4)[..., None]; halo = (.5 * ga(d1, .22) + .35 * ga(d2, .10) + .22 * ga(d3, .045))[..., None]; col = col * (1 - halo) + c('#407725') * halo
         for v, s, w in ((v5, '#4f7f2a', .25), (v4, '#5f8f35', .55), (v3, '#749f40', .80), (v2, '#87ab50', .80), (v1, '#9bb866', .88)): col = col * (1 - (v * w)[..., None]) + c(s) * (v * w)[..., None]
         vein = np.clip(ga(d1, .16) + ga(d2, .07), 0, 1); sp = np.zeros((n, n)); u = n / (x1 - x0)                 # macchioline: vita vera, non plastica
         for x, y, r, o in L.spots:
             if np.hypot(x - 1.4, y + 1.9) < .7 or not (x0 < x < x1 and y0 < y < y1): continue
             i0, j0, q = int((y - y0) * u), int((x - x0) * u), int(r * u * 1.5 + 3); a, b = slice(max(i0 - q, 0), i0 + q), slice(max(j0 - q, 0), j0 + q); sp[a, b] = np.maximum(sp[a, b], (1 - zl.smooth(.6, 1.3, np.hypot(X[a, b] - x, Y[a, b] - y) / r)) * o)
-        col = col * (1 - .7 * sp[..., None]) + c('#46350f') * .7 * sp[..., None]; return H, col * np.array([.80, 1, .92], np.float32), vein
+        col = col * (1 + .07 * fib)[..., None]; col = col * (1 - .7 * sp[..., None]) + c('#46350f') * .7 * sp[..., None]; return H, col * np.array([.785, .967, .885], np.float32), vein
 
     def at(L, x, y):
         s = (L.n - 1) / (2 * E); return map_coordinates(L.H, [np.atleast_1d((np.asarray(y) + E) * s), np.atleast_1d((np.asarray(x) + E) * s)], order=1, mode='nearest')
 
     def obj(L, m, k=900):
         g = np.linspace(-E, E, k); X, Y = np.meshgrid(g, g); H = gaussian_filter(L.H, .5 * L.n / k); s = (L.n - 1) / (2 * E)
-        Z = map_coordinates(H, [(Y + E) * s, (X + E) * s], order=1); o = mesh('Foglia', np.stack([X, Y, Z], -1).reshape(-1, 3), grid_faces(k, k), [m]); return o
+        Z = map_coordinates(H, [(Y + E) * s, (X + E) * s], order=1); o = mesh('Foglia', np.stack([X, Y, Z], -1).reshape(-1, 3), grid_faces(k, k), [m], {'vena': map_coordinates(L.vein, [(Y + E) * s, (X + E) * s], order=1).ravel()}); return o
 
 
 def leaf_material(L):
     m, b = zl.material('foglia', rough=.42, sss=.12, sss_radius=(.35, 1, .12), sss_scale=.05); nt = m.node_tree; b.inputs['Specular IOR Level'].default_value = .38
     tc = node(nt, 'TexCoord'); col, hb = map_nodes(nt, L.files, tc.outputs['Object'])
-    # epidermide: cellule poligonali ondulate, visibili da vicino
-    nz = node(nt, 'TexNoise', {'Vector': tc.outputs['Object'], 'Scale': 38, 'Detail': 1}); wp = node(nt, 'VectorMath', {0: nz.outputs['Color'], 1: (.5, .5, .5)}, operation='SUBTRACT')
-    ws = node(nt, 'VectorMath', {0: wp.outputs[0], 'Scale': .022}, operation='SCALE'); wv = node(nt, 'VectorMath', {0: tc.outputs['Object'], 1: ws.outputs[0]}, operation='ADD')
-    fl = node(nt, 'VectorMath', {0: wv.outputs[0], 1: (1, 1, 0)}, operation='MULTIPLY')
-    ve = node(nt, 'TexVoronoi', {'Vector': fl.outputs[0], 'Scale': 27}, voronoi_dimensions='2D', feature='DISTANCE_TO_EDGE'); vc = node(nt, 'TexVoronoi', {'Vector': fl.outputs[0], 'Scale': 27}, voronoi_dimensions='2D')
-    ce = node(nt, 'MapRange', {0: ve.outputs['Distance'], 1: 0, 2: .28, 3: 0, 4: 1}, interpolation_type='SMOOTHSTEP')
-    hs = node(nt, 'SeparateColor', {0: vc.outputs['Color']}); br = node(nt, 'MapRange', {0: hs.outputs[0], 3: .76, 4: 1.16})
-    c1 = mixc(nt, 1, col, br.outputs[0], 'MULTIPLY'); ed = node(nt, 'MapRange', {0: ve.outputs['Distance'], 1: 0, 2: .10, 3: .46, 4: 0})
-    c2 = mixc(nt, ed.outputs[0], c1, '#5f8f33'); nt.links.new(c2, b.inputs['Base Color'])
-    b1 = node(nt, 'Bump', {'Height': ce.outputs[0], 'Strength': .8, 'Distance': .0035}); b2 = node(nt, 'Bump', {'Height': hb, 'Normal': b1.outputs[0], 'Strength': 1, 'Distance': L.hs})
+    # epidermide: cellule ondulate e lucide (~60 µm), clorofilla granulosa; sulle nervature sfumano
+    ob = tc.outputs['Object']; ve_ = node(nt, 'Attribute', attribute_name='vena').outputs['Factor']; lam = node(nt, 'MapRange', {0: ve_, 1: .08, 2: .75, 3: 1, 4: .10}).outputs[0]; fl = ob
+    for sc, am in ((38, .020), (120, .0075)):
+        nz = node(nt, 'TexNoise', {'Vector': ob, 'Scale': sc, 'Detail': 1}); wp = node(nt, 'VectorMath', {0: nz.outputs['Color'], 1: (.5, .5, .5)}, operation='SUBTRACT')
+        ws = node(nt, 'VectorMath', {0: wp.outputs[0], 'Scale': am}, operation='SCALE'); fl = node(nt, 'VectorMath', {0: fl, 1: ws.outputs[0]}, operation='ADD').outputs[0]
+    fl = node(nt, 'VectorMath', {0: fl, 1: (1, 1, 0)}, operation='MULTIPLY').outputs[0]
+    ve = node(nt, 'TexVoronoi', {'Vector': fl, 'Scale': 43}, voronoi_dimensions='2D', feature='DISTANCE_TO_EDGE'); vc = node(nt, 'TexVoronoi', {'Vector': fl, 'Scale': 43}, voronoi_dimensions='2D')
+    ce = node(nt, 'MapRange', {0: ve.outputs['Distance'], 1: 0, 2: .23, 3: 0, 4: 1}, interpolation_type='SMOOTHSTEP')
+    dm = node(nt, 'Math', {0: node(nt, 'Math', {0: vc.outputs['Distance'], 1: 2.0}, operation='POWER').outputs[0], 1: -.9, 2: 1.0}, operation='MULTIPLY_ADD'); ce = node(nt, 'Math', {0: ce.outputs[0], 1: dm.outputs[0]}, operation='MULTIPLY')      # cupolette tonde, non sfaccettate
+    hs = node(nt, 'SeparateColor', {0: vc.outputs['Color']}); br = node(nt, 'MapRange', {0: hs.outputs[0], 3: .84, 4: 1.12}); gr = node(nt, 'TexNoise', {'Vector': ob, 'Scale': 210, 'Detail': 2}); gm = node(nt, 'MapRange', {0: gr.outputs[0], 1: .32, 2: .68, 3: .86, 4: 1.14})
+    tone = node(nt, 'Mix', {0: lam, 2: 1.0, 3: node(nt, 'Math', {0: br.outputs[0], 1: gm.outputs[0]}, operation='MULTIPLY').outputs[0]}).outputs[0]
+    c1 = mixc(nt, 1, col, tone, 'MULTIPLY'); ed = node(nt, 'MapRange', {0: ve.outputs['Distance'], 1: 0, 2: .11, 3: .30, 4: 0})
+    c2 = mixc(nt, node(nt, 'Math', {0: ed.outputs[0], 1: lam}, operation='MULTIPLY').outputs[0], c1, '#5f8f33'); nt.links.new(c2, b.inputs['Base Color'])
+    b1 = node(nt, 'Bump', {'Height': ce.outputs[0], 'Strength': node(nt, 'Math', {0: lam, 1: .50}, operation='MULTIPLY').outputs[0], 'Distance': .0021}); b2 = node(nt, 'Bump', {'Height': hb, 'Normal': b1.outputs[0], 'Strength': 1, 'Distance': L.hs})
     fine = node(nt, 'TexNoise', {'Vector': tc.outputs['Object'], 'Scale': 9, 'Detail': 5}); ro = node(nt, 'MapRange', {0: fine.outputs[0], 1: .3, 2: .7, 3: .36, 4: .56})
     nt.links.new(b2.outputs[0], b.inputs['Normal']); nt.links.new(ro.outputs[0], b.inputs['Roughness']); return m
 
@@ -312,18 +325,34 @@ def dome(a, bf, bb, nf, nb, H, pw=2.35, q=.60, nr=150, nt=720, taper=0.0):
     V = np.stack([x, y, np.broadcast_to(z[:, None], x.shape)], -1).reshape(-1, 3); return V, grid_faces(len(rho), nt, True), np.repeat(rho, nt)
 
 
+def arcs(V, nt):
+    """Coordinate (u, v) quasi senza stiramenti sulla cupola: lunghezza d'arco dal vertice lungo il meridiano."""
+    R = V.reshape(-1, nt, 3); s = np.vstack([np.zeros((1, nt)), np.cumsum(np.linalg.norm(np.diff(R, axis=0), axis=2), 0)]); th = np.arange(nt) / nt * 2 * np.pi
+    return {'pu': (s * np.cos(th)).ravel(), 'pv': (s * np.sin(th)).ravel()}
+
+
+def punct(nt, scale, r0=.10, r1=.36):
+    """Punteggiatura della cuticola (fossette fitte e minuscole) + microreticolo: altezza 0..1."""
+    uv = node(nt, 'CombineXYZ', {0: node(nt, 'Attribute', attribute_name='pu').outputs['Factor'], 1: node(nt, 'Attribute', attribute_name='pv').outputs['Factor']}).outputs[0]
+    v = node(nt, 'TexVoronoi', {'Vector': uv, 'Scale': scale, 'Randomness': .8}, voronoi_dimensions='2D'); return uv, node(nt, 'MapRange', {0: v.outputs['Distance'], 1: r0, 2: r1, 3: 0, 4: 1}, interpolation_type='SMOOTHSTEP').outputs[0]
+
+
 def shell_mat(name):
-    """Elitre: rosso-arancio lucido con lacca, punteggiatura finissima, macchie nere nette, sutura."""
-    m, b = zl.material(name, rough=.34, coat=1, sss=.0); nt = m.node_tree; I = b.inputs; I['Coat Roughness'].default_value = .035; I['Coat IOR'].default_value = 1.55
-    tc = node(nt, 'TexCoord').outputs['Object']; sd = node(nt, 'Attribute', attribute_name='spot').outputs['Factor']; su = node(nt, 'Attribute', attribute_name='sut').outputs['Factor']; wh = node(nt, 'Attribute', attribute_name='white').outputs['Factor']
-    n1 = node(nt, 'TexNoise', {'Vector': tc, 'Scale': 2.2, 'Detail': 4}); n2 = node(nt, 'TexNoise', {'Vector': tc, 'Scale': 16, 'Detail': 3})
-    red = mixc(nt, node(nt, 'MapRange', {0: n1.outputs[0], 1: .35, 2: .68}).outputs[0], '#8f0f03', '#c12506')
-    wob = node(nt, 'Math', {0: n2.outputs[0], 1: .045, 2: sd}, operation='MULTIPLY_ADD'); sp = node(nt, 'MapRange', {0: wob.outputs[0], 1: .012, 2: .036, 3: 1, 4: 0}, interpolation_type='SMOOTHSTEP')
-    c = mixc(nt, node(nt, 'MapRange', {0: wh, 1: -.02, 2: .02, 3: 1, 4: 0}).outputs[0], red, '#e8d9b4'); c = mixc(nt, sp.outputs[0], c, '#0b0808')
+    """Elitre: rosso-arancio lucido ma organico, punteggiatura fitta, macchie nere dal contorno morbido, sutura; verso il bordo più scure e satinate."""
+    m, b = zl.material(name, rough=.40, coat=1, sss=.10, sss_radius=(1, .22, .08), sss_scale=.035); nt = m.node_tree; I = b.inputs; I['Coat IOR'].default_value = 1.5
+    tc = node(nt, 'TexCoord').outputs['Object']; sd = node(nt, 'Attribute', attribute_name='spot').outputs['Factor']; su = node(nt, 'Attribute', attribute_name='sut').outputs['Factor']; wh = node(nt, 'Attribute', attribute_name='white').outputs['Factor']; rho = node(nt, 'Attribute', attribute_name='rho').outputs['Factor']
+    rim = lambda a, b_, e0=.70, e1=1.0: node(nt, 'MapRange', {0: rho, 1: e0, 2: e1, 3: a, 4: b_}, interpolation_type='SMOOTHSTEP').outputs[0]
+    n1 = node(nt, 'TexNoise', {'Vector': tc, 'Scale': 2.2, 'Detail': 4}); n2 = node(nt, 'TexNoise', {'Vector': tc, 'Scale': 4.5, 'Detail': 1}); n3 = node(nt, 'TexNoise', {'Vector': tc, 'Scale': 60, 'Detail': 3}); uv, pit = punct(nt, 56, .06, .30)
+    red = mixc(nt, node(nt, 'MapRange', {0: n1.outputs[0], 1: .35, 2: .68}).outputs[0], '#9a1003', '#c12506'); red = mixc(nt, rim(0, .50), red, '#860b04')
+    red = mixc(nt, node(nt, 'MapRange', {0: n3.outputs[0], 1: .35, 2: .7, 3: 0, 4: .28}).outputs[0], red, '#7c0c02'); red = mixc(nt, node(nt, 'MapRange', {0: pit, 1: 0, 2: 1, 3: .45, 4: 0}).outputs[0], red, '#6a0901')      # pigmento irregolare, fossette più scure
+    wob = node(nt, 'Math', {0: node(nt, 'Math', {0: n2.outputs[0], 1: .030, 2: sd}, operation='MULTIPLY_ADD').outputs[0], 1: node(nt, 'Math', {0: n3.outputs[0], 1: .010}, operation='MULTIPLY').outputs[0]}, operation='ADD').outputs[0]
+    ring = node(nt, 'MapRange', {0: wob, 1: .014, 2: .038, 3: .6, 4: 0}, interpolation_type='SMOOTHSTEP'); sp = node(nt, 'MapRange', {0: wob, 1: .009, 2: .023, 3: 1, 4: 0}, interpolation_type='SMOOTHSTEP')
+    c = mixc(nt, node(nt, 'MapRange', {0: wh, 1: -.03, 2: .03, 3: 1, 4: 0}).outputs[0], red, '#dccba2'); c = mixc(nt, ring.outputs[0], c, '#4a0602'); c = mixc(nt, sp.outputs[0], c, '#0c0908')
     c = mixc(nt, node(nt, 'MapRange', {0: su, 1: .004, 2: .016, 3: .9, 4: 0}).outputs[0], c, '#1c0402'); nt.links.new(c, I['Base Color'])
-    v = node(nt, 'TexVoronoi', {'Vector': tc, 'Scale': 30}); pit = node(nt, 'MapRange', {0: v.outputs['Distance'], 1: .05, 2: .30, 3: 0, 4: 1}, interpolation_type='SMOOTHSTEP')
-    b1 = node(nt, 'Bump', {'Height': pit.outputs[0], 'Strength': .35, 'Distance': .004}); b0 = node(nt, 'Bump', {'Height': n1.outputs[0], 'Strength': .5, 'Distance': .02, 'Normal': b1.outputs[0]})
-    nt.links.new(b0.outputs[0], I['Normal']); b2 = node(nt, 'Bump', {'Height': pit.outputs[0], 'Strength': .08, 'Distance': .004}); nt.links.new(b2.outputs[0], I['Coat Normal']); return m
+    nt.links.new(rim(.80, .08, .55, .93), I['Coat Weight']); nt.links.new(rim(.085, .30), I['Coat Roughness']); nt.links.new(rim(.40, .55), I['Roughness']); nt.links.new(rim(.40, .05, .50, .90), I['Specular IOR Level'])
+    mic = node(nt, 'TexNoise', {'Vector': uv, 'Scale': 170, 'Detail': 2}); hh = node(nt, 'Math', {0: mic.outputs[0], 1: .16, 2: pit}, operation='MULTIPLY_ADD').outputs[0]
+    b0 = node(nt, 'Bump', {'Height': n1.outputs[0], 'Strength': .35, 'Distance': .02}); b1 = node(nt, 'Bump', {'Height': hh, 'Strength': .24, 'Distance': .003, 'Normal': b0.outputs[0]}); nt.links.new(b1.outputs[0], I['Normal'])
+    b2 = node(nt, 'Bump', {'Height': hh, 'Strength': .10, 'Distance': .003, 'Normal': b0.outputs[0]}); nt.links.new(b2.outputs[0], I['Coat Normal']); return m
 
 
 def ladybug(L, cx, cy, yaw, scale):
@@ -332,32 +361,36 @@ def ladybug(L, cx, cy, yaw, scale):
     M = root.matrix_basis.copy()
     sdf = lambda x, y, X, Y, rx, ry: (np.hypot((x - X) / rx, (y - Y) / ry) - 1) * min(rx, ry)
     # --- elitre
-    V, F, rho = dome(1.13, 1.10, 1.34, 2.35, 2.02, .98); x, y = V[:, 0], V[:, 1]
+    V, F, rho = dome(1.13, 1.10, 1.34, 2.35, 2.02, .98); uv = arcs(V, 720); x, y = V[:, 0], V[:, 1]
     V[:, 2] -= .030 * np.exp(-np.abs(x) / .022) * np.clip((1 - rho) * 30, 0, 1); V[:, 2] += .36
     gap = np.clip((-y - 1.0) / .34, 0, 1) ** 2 * .02; V[:, 0] += np.sign(x) * gap          # punta posteriore appena divaricata
     spot = np.min([sdf(x, y, *s) for s in SPOTS], 0); white = np.min([sdf(x, y, sx * .37, 1.0, .20, .10) for sx in (-1, 1)], 0)
-    o = mesh('Elitre', V, F, [shell_mat('elitre')], {'spot': spot, 'sut': np.where(y > .95, 9, np.abs(x)), 'white': white}); o.parent = root
+    o = mesh('Elitre', V, F, [shell_mat('elitre')], {'spot': spot, 'sut': np.where(y > .95, 9, np.abs(x)), 'white': white, 'rho': rho, **uv}); o.parent = root; shell = V[rho < .80]
     # --- pronoto nero con macchie chiare agli angoli anteriori
-    V, F, rho = dome(.80, .40, .36, 2.9, 2.5, .36, nr=70, nt=360, taper=.20); x, y = V[:, 0].copy(), V[:, 1].copy()
+    V, F, rho = dome(.80, .40, .36, 2.9, 2.5, .36, nr=70, nt=360, taper=.20); uv = arcs(V, 360); x, y = V[:, 0].copy(), V[:, 1].copy()
     V[:, 1] += -.05 * np.exp(-(x / .34) ** 2) * (y > 0) * (y / .4) ** 2 + .05 * np.abs(x / .8) ** 2 * np.clip(y / .4, -1, 1) * -1 * (y < 0)
     ps = np.min([sdf(x * .92 + sx * y * .35 * -1, y, sx * .60, .16, .20, .235) for sx in (-1, 1)], 0); V[:, 2] += .47 - .42 * V[:, 1] - .10 * np.abs(x) ** 2; V[:, 1] += 1.24
-    mk, b = zl.material('pronoto', rough=.3, coat=1); nt = mk.node_tree; b.inputs['Coat Roughness'].default_value = .06; tc = node(nt, 'TexCoord').outputs['Object']
-    a = node(nt, 'Attribute', attribute_name='spot').outputs['Factor']; n2 = node(nt, 'TexNoise', {'Vector': tc, 'Scale': 14, 'Detail': 3}); w = node(nt, 'Math', {0: n2.outputs[0], 1: .06, 2: a}, operation='MULTIPLY_ADD')
-    nt.links.new(mixc(nt, node(nt, 'MapRange', {0: w.outputs[0], 1: .015, 2: .045, 3: 1, 4: 0}, interpolation_type='SMOOTHSTEP').outputs[0], '#0a0909', '#efe6cd'), b.inputs['Base Color'])
-    v = node(nt, 'TexVoronoi', {'Vector': tc, 'Scale': 42}); bp = node(nt, 'Bump', {'Height': v.outputs['Distance'], 'Strength': .3, 'Distance': .005}); nt.links.new(bp.outputs[0], b.inputs['Normal']); nt.links.new(bp.outputs[0], b.inputs['Coat Normal'])
-    o = mesh('Pronoto', V, F, [mk], {'spot': ps}); o.parent = root
+    mk, b = zl.material('pronoto', rough=.3, coat=1); nt = mk.node_tree; b.inputs['Coat Roughness'].default_value = .10; tc = node(nt, 'TexCoord').outputs['Object']
+    a = node(nt, 'Attribute', attribute_name='spot').outputs['Factor']; n2 = node(nt, 'TexNoise', {'Vector': tc, 'Scale': 7, 'Detail': 2}); w = node(nt, 'Math', {0: n2.outputs[0], 1: .05, 2: a}, operation='MULTIPLY_ADD')
+    nt.links.new(mixc(nt, node(nt, 'MapRange', {0: w.outputs[0], 1: .008, 2: .046, 3: 1, 4: 0}, interpolation_type='SMOOTHSTEP').outputs[0], '#0a0909', '#e3d8b8'), b.inputs['Base Color'])
+    uv_, pit = punct(nt, 64, .06, .32); mic = node(nt, 'TexNoise', {'Vector': uv_, 'Scale': 190, 'Detail': 2}); bp = node(nt, 'Bump', {'Height': node(nt, 'Math', {0: mic.outputs[0], 1: .3, 2: pit}, operation='MULTIPLY_ADD').outputs[0], 'Strength': .20, 'Distance': .003}); nt.links.new(bp.outputs[0], b.inputs['Normal']); nt.links.new(bp.outputs[0], b.inputs['Coat Normal'])
+    o = mesh('Pronoto', V, F, [mk], {'spot': ps, **uv}); o.parent = root
     # --- corpo, testa, occhi, antenne, palpi, zampe
     blk, b = zl.material('chitina', '#0c0a09', rough=.32, coat=.6); b.inputs['Coat Roughness'].default_value = .12; nt = blk.node_tree
-    v = node(nt, 'TexNoise', {'Vector': node(nt, 'TexCoord').outputs['Object'], 'Scale': 55, 'Detail': 3}); bp = node(nt, 'Bump', {'Height': v.outputs[0], 'Strength': .35, 'Distance': .01}); nt.links.new(bp.outputs[0], b.inputs['Normal'])
-    brown, _ = zl.material('ambra', '#3a1c0a', rough=.35, coat=.5, sss=.2, sss_scale=.03); cream, _ = zl.material('crema', '#e9dfc4', rough=.35, coat=.7)
+    v = node(nt, 'TexNoise', {'Vector': node(nt, 'TexCoord').outputs['Object'], 'Scale': 120, 'Detail': 3}); bp = node(nt, 'Bump', {'Height': v.outputs[0], 'Strength': .17, 'Distance': .005}); nt.links.new(bp.outputs[0], b.inputs['Normal'])
+    brown, _ = zl.material('ambra', '#3a1c0a', rough=.35, coat=.5, sss=.2, sss_scale=.03); cream, b = zl.material('testa', rough=.32, coat=.7); b.inputs['Coat Roughness'].default_value = .12; nt = cream.node_tree; tc = node(nt, 'TexCoord').outputs['Object']      # testa nera con le due macchie chiare (attributo 'a')
+    n2 = node(nt, 'TexNoise', {'Vector': tc, 'Scale': 9, 'Detail': 1}); w = node(nt, 'Math', {0: n2.outputs[0], 1: .05, 2: node(nt, 'Attribute', attribute_name='a').outputs['Factor']}, operation='MULTIPLY_ADD'); nt.links.new(mixc(nt, node(nt, 'MapRange', {0: w.outputs[0], 1: .01, 2: .06, 3: 1, 4: 0}, interpolation_type='SMOOTHSTEP').outputs[0], '#0b0a09', '#e3d8b8'), b.inputs['Base Color'])
+    v = node(nt, 'TexVoronoi', {'Vector': tc, 'Scale': 80}); mr = node(nt, 'MapRange', {0: v.outputs['Distance'], 1: .08, 2: .4, 3: 0, 4: 1}, interpolation_type='SMOOTHSTEP'); bp = node(nt, 'Bump', {'Height': mr.outputs[0], 'Strength': .16, 'Distance': .003}); nt.links.new(bp.outputs[0], b.inputs['Normal']); nt.links.new(bp.outputs[0], b.inputs['Coat Normal'])
     eye, b = zl.material('occhio', '#070606', rough=.2, coat=1); nt = eye.node_tree; v = node(nt, 'TexVoronoi', {'Vector': node(nt, 'TexCoord').outputs['Object'], 'Scale': 60}); bp = node(nt, 'Bump', {'Height': v.outputs['Distance'], 'Strength': .5, 'Distance': .006, }); bp.invert = True; nt.links.new(bp.outputs[0], b.inputs['Coat Normal'])
-    g = Geo(); g.ell((0, -.05, .34), (1.04, 1.16, .20)); g.ell((0, 1.15, .32), (.62, .38, .18)); g.ell((0, 1.56, .36), (.40, .31, .27), seg=48); g.ell((0, 1.80, .27), (.21, .13, .13)); g.ell((0, 1.89, .22), (.13, .07, .08), mat=1)
+    g = Geo(); ant = []; g.ell((0, -.05, .34), (1.04, 1.16, .20)); g.ell((0, 1.15, .32), (.62, .38, .18)); g.ell((0, 1.56, .36), (.40, .31, .27), seg=128, mat=2, a=lambda v: np.min([(np.linalg.norm((v - (q * .50, .33, .80)) / (.135, .20, .20), axis=1) - 1) * .135 for q in (-1, 1)], 0)); g.ell((0, 1.80, .27), (.21, .13, .13)); g.ell((0, 1.89, .22), (.13, .07, .08), mat=1)
     for s in (-1, 1):
-        g.ell((s * .315, 1.60, .42), (.115, .155, .15), mat=3, seg=32); g.ell((s * .175, 1.655, .56), (.062, .078, .04), mat=2, rot=Matrix.Rotation(s * .55, 3, 'Y') @ Matrix.Rotation(-.55, 3, 'X'))
+        g.ell((s * .315, 1.60, .42), (.115, .155, .15), mat=3, seg=32)
         an = np.array([(.27, 1.72, .32), (.38, 1.86, .36), (.53, 1.95, .38), (.66, 2.00, .37), (.76, 2.02, .35)]) * (s, 1, 1); p, _ = spline(an, np.ones(5), 3); r = [.040, .034, .030, .028, .028, .028, .029, .031, .036, .046, .056, .058, .040]
-        for i in range(12): d = p[i + 1] - p[i]; g.tube([p[i] + d * .04, p[i] + d * .5, p[i] + d * .93], [r[i] * .72, r[i], r[i] * 1.06], 12, 1 if i < 8 else 0, 3)
+        for i in range(12): d = p[i + 1] - p[i]; ant += [(p[i] + d * f, r[i], d / np.linalg.norm(d)) for f in (.35, .75)]; g.tube([p[i] + d * .04, p[i] + d * .5, p[i] + d * .93], [r[i] * .72, r[i], r[i] * 1.06], 12, 1 if i < 8 else 0, 3)
         g.tube(np.array([(.14, 1.84, .22), (.185, 1.90, .19), (.20, 1.94, .15)]) * (s, 1, 1), [.026, .030, .034], 10, 1); g.ell((s * .205, 1.965, .13), (.045, .05, .030), mat=0, seg=20)
-    Mi = M.inverted(); jr = np.random.default_rng(7); H = []
+    Mi = M.inverted(); jr = np.random.default_rng(7); H = []; hr = np.random.default_rng(8)
+    for q, w_, dr in ant:                                            # setole finissime sulle antenne
+        v = hr.normal(0, 1, (9, 3)); v /= np.linalg.norm(v, axis=1, keepdims=True); H.append(np.hstack([q + v * w_ * .9, q + v * (w_ + .020) + dr * .022]))
     for (hip, knee, ank, toe) in LEGS:
         for s in (-1, 1):
             j = lambda k: np.array([jr.uniform(-k, k), jr.uniform(-k, k), 0]); S = np.array([s, 1, 1]); h0, k0, a0, t0 = np.array(hip) * S, (np.array(knee) + j(.06)) * S, (np.array(ank) + j(.09)) * S, (np.array(toe) + j(.12)) * S
@@ -371,8 +404,8 @@ def ladybug(L, cx, cy, yaw, scale):
                 f = jr.uniform(.08, 1, cnt)[:, None]; v = jr.normal(0, 1, (cnt, 3)); v /= np.linalg.norm(v, axis=1, keepdims=True); ax = (B - A) / np.linalg.norm(B - A); v = v - (v @ ax)[:, None] * ax * .4
                 r = A + (B - A) * f + v * rr * .9; H.append(np.hstack([r, r + v * .035 + ax * .055]))
     o = g.obj('Corpo', [blk, brown, cream, eye]); o.parent = root
-    H = np.vstack(H); hm, _ = zl.material('setole', '#6b5238', rough=.4); o = hairs('Setole', H[:, :3], H[:, 3:], np.zeros((len(H), 3)), .0045, hm, 3); o.parent = root
-    return root
+    H = np.vstack(H); hm, _ = zl.material('setole', '#6b5238', rough=.4); o = hairs('Setole', H[:, :3], H[:, 3:], np.zeros((len(H), 3)), np.where(np.arange(len(H)) < 9 * len(ant), .0015, .0030), hm, 3); o.parent = root
+    return root, shell
 
 
 LEGS = [((.52, 1.02, .30), (1.12, 1.30, .44), (1.36, 1.66, .10), (1.44, 1.94, .035)), ((.85, .30, .30), (1.42, .42, .46), (1.80, .22, .10), (2.04, .06, .035)), ((.75, -.45, .30), (1.36, -.72, .46), (1.66, -1.20, .10), (1.76, -1.50, .035))]
@@ -408,6 +441,15 @@ def trichomes(L, avoid, rng, n=2600):
     hairs('Peluria', root, root + d * l[:, None], np.column_stack([-np.sin(a) * l * .25, np.cos(a) * l * .25, l * .15]), rng.uniform(.0018, .0030, n), m, 6)
 
 
+def dust(L, bug, shell):
+    """Granelli di polline e qualche pelucco: sulle foglie vere e sul dorso degli insetti ce n'è sempre."""
+    rng = np.random.default_rng(77); m, b = zl.material('polline', rough=.6, sss=.3, sss_radius=(1, .8, .3), sss_scale=.01); nt = m.node_tree
+    nt.links.new(mixc(nt, node(nt, 'ObjectInfo').outputs['Random'], '#b8892a', '#b9a467'), b.inputs['Base Color']); g = Geo(); g.ell((0, 0, 0), (1, .86, .8), seg=14); me = g.obj('granello', [m], link=False).data
+    port = P(640, 690); pts = [(x, y, float(L.at(x, y)[0]), rng.uniform(.0022, .0048)) for x, y in rng.uniform(-4.9, 4.9, (600, 2)) if noise2(x * 2.1 + 3, y * 2.3) > .15 and np.hypot(x - port[0], y - port[1]) > .3]
+    for p, par in [(p, None) for p in pts] + [((*v, rng.uniform(.0022, .0042)), bug) for v in shell[rng.integers(0, len(shell), 34)]]:
+        o = bpy.data.objects.new('polline', me); bpy.context.collection.objects.link(o); o.parent = par; r = p[3]; o.location = (p[0], p[1], p[2] + r * .35); o.scale = (r,) * 3; o.rotation_euler = rng.uniform(0, 6.28, 3)
+
+
 def dapple():
     """Ombre morbide di altre foglie fuori campo: luce di sottobosco, profondità."""
     m, b = zl.material('fronda', '#1c3a12', rough=.8, alpha=.7); d = np.array((-1, .85, 1.25)); d /= np.linalg.norm(d)
@@ -419,9 +461,9 @@ def dapple():
 def build():
     s = zl.reset(6); rng = np.random.default_rng(606); hdri('forest', .36, (0, 0, 120))
     L = Leaf(); L.obj(leaf_material(L))
-    C = P(378, 372); var = drop_meshes(rng); ladybug(L, 378, 372, math.radians(-38), .93)
+    C = P(378, 372); var = drop_meshes(rng); bug = ladybug(L, 378, 372, math.radians(-38), .93)
     avoid = [(C[0], C[1], 1.55), (C[0] + .95, C[1] + 1.15, .85)]
-    aphids(L, rng); avoid += [(*P(774, 446)[:2], .85), (*P(615, 838)[:2], .5)]; drops(L, avoid, rng, var); trichomes(L, avoid, rng)
+    aphids(L, rng); avoid += [(*P(774, 446)[:2], .85), (*P(615, 838)[:2], .5)]; drops(L, avoid, rng, var); trichomes(L, avoid, rng); dust(L, *bug)
     zl.sun((-1, .85, 1.25), 3.6, 3.5, (1, .95, .86)); zl.area((-6.2, 6.6, 9.4), (0, 0, 0), 2.0, 950, (1, .97, .92))
     dapple(); zl.camera(persp=22)
 

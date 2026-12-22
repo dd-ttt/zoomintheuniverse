@@ -93,7 +93,7 @@ const SCENES = [
     name: 'Corpo umano', emoji: '🧍', scale: '~10⁰ m', bg: '#5aa64c',
     fact: 'Il tuo cuore batte circa 100.000 volte al giorno e spinge il sangue in 100.000 km di vasi: due volte e mezza il giro della Terra!',
     items: [['🦋', 240, 400, 11, 'Farfalla sulla mano'], ['🍦', 770, 690, 12, 'Gelato caduto'], ['🐜', 600, 760, 8, 'Formica sul ginocchio']],
-    portals: [{ x: 530, y: 425, to: 15 }, { x: 528, y: 245.5, to: 22, r: 40 }],
+    portals: [{ x: 530, y: 425, to: 15 }, { x: 528, y: 245.5, to: 22, r: 64 }],
   },
   { // 15
     name: 'Sangue', emoji: '🩸', scale: '~10⁻⁵ m', bg: '#8b1e2b',

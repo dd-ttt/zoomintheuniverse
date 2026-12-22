@@ -7,6 +7,7 @@ Unità: raggio del pianeta = 1; x a destra, y in alto, z verso la camera.
 import math, os
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
+from scipy.ndimage import gaussian_filter
 import zl
 F = np.float32
 _pool = ThreadPoolExecutor(max(2, min(4, os.cpu_count() or 2)))
@@ -243,18 +244,18 @@ def sel(lat, lon):
 # mari: lat, lon, semiasse N-S, semiasse E-O (gradi), rotazione, profondità relativa, tinta (<0 bruna, >0 azzurra)
 MARIA = [(34, -17, 17, 18.5, 0, 1.2, -.2), (27, 18, 10, 11, 0, 1.1, -.5), (8, 30, 10, 13, 20, 1, .9), (3, 36, 7, 8, 0, .8, .8), (17, 59, 7, 9.5, 0, 1.2, 0), (-5, 51, 11, 9, 10, .9, .2), (-15, 34.5, 5.5, 5.5, 0, .9, .1),
          (20, -56, 23, 15, 8, .95, .4), (0, -47, 14, 15, 0, .8, .3), (41, -56, 14, 14, -20, .8, .1), (18, -40, 13, 12, 0, .8, .2), (-14, -30, 9, 13, 0, .7, 0), (19, -31, 7, 8, 0, .7, 0), (-24, -39, 6.8, 6.6, 0, 1.1, .1), (-20, -16, 9.5, 10, 0, .85, .1), (-10, -23, 6, 7, 0, .8, 0), (6, -30, 8, 9, 0, .75, .1),
-         (13, 3.5, 3.6, 4.6, 0, .8, .1), (1.5, 0, 3, 5, 0, .7, 0), (11, -9, 4, 4.5, 0, .8, 0), (57, -8, 4, 22, 0, .75, -.1), (54, 24, 3.4, 15, -12, .7, -.1), (52, -48, 6, 14, 25, .7, 0), (39, 30, 4, 7, 0, .65, 0), (-5.3, -68.5, 2.6, 2.2, 0, .9, 0),
+         (13, 3.5, 3.6, 4.6, 0, .8, .1), (1.5, 0, 3, 5, 0, .7, 0), (57, -8, 4, 22, 0, .75, -.1), (54, 24, 3.4, 15, -12, .7, -.1), (52, -48, 6, 14, 25, .7, 0), (39, 30, 4, 7, 0, .65, 0), (-5.3, -68.5, 2.6, 2.2, 0, .9, 0),
          (45, -31.5, 4, 4.6, 0, .9, -.1), (57, 81, 5, 5, 0, .8, 0), (0, 87, 6, 6, 0, .8, 0)]
 # crateri antichi (allagabili) e giovani: lat, lon, diametro km, età 0..1
 OLD = [(-9.3, -1.9, 154, .75), (-13.7, -3.2, 111, .6), (-18.2, -1.9, 97, .4), (-5.1, 5.2, 138, .85), (-11.7, 4.3, 114, .7), (-25.5, -2.3, 115, .75), (-28.3, -1, 110, .8), (-33.1, -4.8, 227, .9), (-32.6, .8, 128, .75), (-41.1, 6, 126, .7),
        (-42, 14, 115, .55), (-45.4, 40.3, 190, .85), (-50, -6.3, 160, .75), (-49.6, -21.8, 155, .6), (-58.8, -14.1, 225, .6), (-44.3, -55.3, 206, .7), (-17.6, -40.1, 108, .6), (31.8, 29.9, 95, .6), (51.6, -9.4, 101, .3), (29.7, -4, 82, .4),
        (53.9, 57, 123, .5), (27.7, 55.5, 131, .6), (-13.3, 24, 98, .6), (-18.1, 23.4, 104, .7), (-55, 25, 110, .7), (-63, 8, 120, .7), (-36, 60.6, 135, .7), (63.5, -63, 142, .4), (62, 20, 110, .8), (70, -30, 120, .8), (-21.5, -33, 60, .8), (46.7, 39.1, 69, .4),
        (-67, -30, 130, .7), (-37, -28, 110, .8), (-30, -53, 100, .7), (-20, -60, 100, .8), (-34, 22, 90, .8), (-26, 14, 90, .85), (-47, 27, 110, .8), (66, 45, 110, .7), (-3, 14, 60, .8), (-72, 40, 120, .7), (-33, -18, 95, .85), (-39, 28, 100, .8)]
-YOUNG = [(-43.3, -11.2, 85, 0), (9.6, -20.1, 95, 0), (8.1, -38, 32, 0), (23.7, -47.5, 41, 0), (-11.4, 26.4, 100, .12), (-8.9, 61.1, 131, .1), (-25.1, 60.4, 180, .2), (33.9, 1.2, 55, .05), (30.7, 1.5, 39, .1), (50.2, 17.4, 87, .1), (44.3, 16.3, 68, .05), (46.7, 44.4, 87, .2),
+YOUNG = [(-43.3, -11.2, 85, 0), (9.6, -20.1, 95, 0), (8.1, -38, 60, 0), (23.7, -47.5, 70, 0), (-11.4, 26.4, 100, .12), (-8.9, 61.1, 131, .1), (-25.1, 60.4, 180, .2), (33.9, 1.2, 55, .05), (30.7, 1.5, 39, .1), (50.2, 17.4, 87, .1), (44.3, 16.3, 68, .05), (46.7, 44.4, 87, .2),
          (16.1, 46.8, 28, 0), (-20.7, -22.2, 61, .08), (14.5, -11.3, 59, .1), (-29.7, 32.2, 88, .15), (-32.5, 54.2, 75, .05), (14.5, 9.1, 39, .1), (73.4, -10.1, 52, 0), (-70.6, -5.5, 114, .1), (4.5, -52, 26, .1), (-51, -40, 80, .3), (57, -40, 60, .3), (62.5, 30, 60, .3),
          (-37, -8, 50, .2), (-24, -52, 50, .2), (-7, -48, 45, .2), (1, -58, 35, .1), (35, -50, 28, 0), (-55, -40, 65, .1), (40, -66, 45, .2)]
-# raggi: lat, lon, lunghezza, intensità, quanti
-RAYS = [(-43.3, -11.2, 1.05, 1.0, 26), (9.6, -20.1, .42, .85, 34), (8.1, -38, .27, .8, 22), (23.7, -47.5, .24, 1.0, 18), (16.1, 46.8, .2, .9, 10), (-32.5, 54.2, .3, .7, 16), (73.4, -10.1, .5, .6, 14), (35, -50, .16, .7, 14), (-24.5, -63, .3, .7, 14), (-55, -40, .22, .4, 12), (-8.9, 61.1, .3, .4, 16)]
+# raggi: lat, lon, diametro km, lunghezza (raggi lunari), intensità, quanti
+RAYS = [(-43.3, -11.2, 85, 1.25, 1.0, 44), (9.6, -20.1, 95, .50, .80, 60), (8.1, -38, 60, .42, .85, 46), (23.7, -47.5, 70, .40, .95, 40), (16.1, 46.8, 28, .24, .8, 18), (-32.5, 54.2, 75, .35, .6, 22), (73.4, -10.1, 52, .55, .5, 22), (35, -50, 28, .20, .6, 22), (-24.5, -63, 40, .32, .6, 20), (-55, -40, 65, .26, .4, 18), (-8.9, 61.1, 131, .3, .3, 20)]
 # catene montuose attorno ai bacini: lat, lon, raggio dell'anello (gradi), azimut da-a (gradi, 0 = nord, senso orario), altezza
 RINGS = [(34, -17, 19.8, 95, 168, 1.5), (34, -17, 20, 20, 62, .9), (34, -17, 20.5, 185, 240, .8), (34, -17, 19.5, 300, 350, .7), (27, 18, 12.2, 190, 330, .8), (17, 59, 11.5, 0, 360, .8), (-15, 34.5, 15.5, 190, 290, .7), (-24, -39, 8.6, 0, 360, .5), (45, -31.5, 5.8, 230, 60 + 360, .8)]
 
@@ -263,85 +264,250 @@ def tangent(c):
     e = unit(np.cross((-math.sin(ROLL), math.cos(ROLL), 0), c)); return e, np.cross(c, e)
 
 
+def ring(ang, seed, k, octs=4, H=.8, mode=''):
+    """Rumore 1D lungo la circonferenza (senza cucitura), da una tabella."""
+    t = np.linspace(-np.pi, np.pi, 8192, dtype=F); v = fbm(np.cos(t) * F(k), np.sin(t) * F(k), 1, octs, seed, H, mode=mode); return np.interp(ang, t, v).astype(F)
+
+
+def soft_blur(vw, a, sig):
+    """Sfocatura gaussiana larga sig (raggi), calcolata su una griglia ridotta."""
+    k = max(1, int(sig * vw.ppr / 3)); s = sig * vw.ppr / k; H, W = a.shape; h, w = -(-H // k), -(-W // k)
+    b = np.pad(a, ((0, h * k - H), (0, w * k - W)), mode='edge').reshape(h, k, w, k).mean((1, 3)) if k > 1 else a
+    b = gaussian_filter(b.astype(F), s, mode='nearest', truncate=3)
+    if k == 1: return b
+    i, j = np.clip((np.arange(H, dtype=F) + .5) / k - .5, 0, h - 1), np.clip((np.arange(W, dtype=F) + .5) / k - .5, 0, w - 1); i0, j0 = i.astype(int), j.astype(int); i1, j1 = np.minimum(i0 + 1, h - 1), np.minimum(j0 + 1, w - 1)
+    u, v = (i - i0)[:, None], (j - j0)[None]; b = b[i0] * (1 - u) + b[i1] * u; return (b[:, j0] * (1 - v) + b[:, j1] * v).astype(F)
+
+
+# ---------------------------------------------------------------- crateri semplici della Luna: ognuno con la sua forma e la sua età
+def pit(x, age, d, r):
+    """Da conca fresca con orlo netto (age 0) a depressione morbida quasi cancellata (age 1)."""
+    fr = np.where(x < 1, -d + (d + r) * x * x * (1.55 - .55 * x), r * np.maximum(x, 1) ** -3.6 * (1 - sstep(1.5, 2.3, x)))
+    y = x * x; od = -d * 1.05 * np.exp(-1.9 * y) * (1 - .1 * y) + r * .9 * np.exp(-((x - 1.12) / .36) ** 2)
+    k = np.clip(age * 1.25, 0, 1); return (fr * (1 - k) + od * k) * (1 - sstep(1.8, 2.35, x))
+
+
+def pits(vw, h, alb, c, a, age, rs, ve=1.3, el=.10, halo=.0, halo_p=.04, big_px=9., flat=.5):
+    """Scava i crateri c (n×3), raggi a, età age: ellittici e un po' poligonali. I piccoli a gruppi, i grandi uno per uno."""
+    n = len(a); e2, f2, e3, f3, br = rs.normal(0, el, n), rs.uniform(0, 6.283, n), rs.normal(0, el * .55, n), rs.uniform(0, 6.283, n), rs.uniform(0, 1, n)
+    q = 2.95 * a; s = (c[:, 0] > vw.sx[0] - q) & (c[:, 0] < vw.sx[-1] + q) & (c[:, 1] < vw.sy[0] + q) & (c[:, 1] > vw.sy[-1] - q) & (a * vw.ppr > 1.2) & (c[:, 2] > -.03)
+    if not s.any(): return
+    c, a, age, e2, f2, e3, f3, br = [t[s] for t in (c, a, age, e2, f2, e3, f3, br)]
+    d, r = depth_rim(a); d = d * ve * (1 - .80 * age); r = r * ve * (1 - .80 * age); lum = np.clip(1 - age * 2.2, 0, 1) * (.05 + halo * (br < halo_p)); hl = (br < halo_p) * np.clip(1 - age * 2.2, 0, 1) * halo
+    T = [t.astype(F) for t in (c[:, 0], c[:, 1], c[:, 2], a, age, d, r, e2 * np.cos(f2), e2 * np.sin(f2), e3 * np.cos(f3), e3 * np.sin(f3), lum, hl)]
+    def shape(X, Y, Z, t):
+        x, y, z, a, ag, d, r, c2, s2, c3, s3, lu, hl = t; u, v, w = X - x, Y - y, Z - z; q2 = u * u + v * v; q = np.sqrt(q2) + F(1e-9); cs, sn = u / q, v / q
+        k = 1 + c2 * (cs * cs - sn * sn) + s2 * 2 * cs * sn + (c3 * cs * (4 * cs * cs - 3) + s3 * sn * (3 - 4 * sn * sn))
+        k = np.clip(k, .80, 1.30); R = np.sqrt(q2 + w * w) / a; R = R * k; al = None
+        if alb is not None: al = lu * np.exp(-(R / 1.15) ** 4) + hl * .55 * np.exp(-np.maximum(R - 1, 0) * 1.1) * np.clip(1 + 6 * (k - 1), .3, 2) * (1 - sstep(1.5, 2.35, R))
+        return R, pit(R, ag, d, r), al
+    big = a * vw.ppr > big_px
+    for i in np.nonzero(big)[0]:
+        e = 2.95 * a[i]; j0, j1 = np.searchsorted(vw.sx, (c[i, 0] - e, c[i, 0] + e)); i0, i1 = np.searchsorted(-vw.sy, (-c[i, 1] - e, -c[i, 1] + e))
+        if j1 - j0 < 2 or i1 - i0 < 2: continue
+        w = (slice(i0, i1), slice(j0, j1)); R, p, al = shape(vw.px_[w], vw.py_[w], vw.pz[w], [t[i] for t in T]); b = h[w]
+        ins = 1 - sstep(.75, 1.15, R); k = float(ins.sum())
+        if k > 0: ins *= F(flat * (1 - age[i])); b = b * (1 - ins) + F(float((b * ins).sum()) / max(float(ins.sum()), 1e-6)) * ins
+        h[w] = b + p.astype(F)
+        if al is not None: alb[w] += al.astype(F)
+    idx = np.nonzero(~big)[0]
+    if not len(idx): return
+    idx = idx[np.argsort(a[idx])]; H, W = vw.shape; step = vw.sx[1] - vw.sx[0]; PX, PY, PZ = vw.px_.ravel(), vw.py_.ravel(), vw.pz.ravel(); hh = h.ravel(); aa = alb.ravel() if alb is not None else None
+    s0 = 0
+    while s0 < len(idx):
+        s1 = int(np.searchsorted(a[idx], a[idx[s0]] * 1.35)); s1 = max(s1, s0 + 1); m = int(math.ceil(a[idx[s1 - 1]] * vw.ppr * 2.95)) + 1; off = np.arange(-m, m + 1); oi, oj = [t.ravel() for t in np.meshgrid(off, off, indexing='ij')]; st = max(1, 600000 // len(oi))
+        for k0 in range(s0, s1, st):
+            g = idx[k0:min(k0 + st, s1)]; I = np.round((vw.sy[0] - c[g, 1]) / step).astype(int)[:, None] + oi; J = np.round((c[g, 0] - vw.sx[0]) / step).astype(int)[:, None] + oj
+            ok = (I >= 0) & (I < H) & (J >= 0) & (J < W); ix = np.clip(I, 0, H - 1) * W + np.clip(J, 0, W - 1); R, p, al = shape(PX[ix], PY[ix], PZ[ix], [t[g][:, None] for t in T])
+            np.add.at(hh, ix.ravel(), (p * ok).ravel().astype(F))
+            if al is not None: np.add.at(aa, ix.ravel(), (al * ok).ravel().astype(F))
+        s0 = s1
+
+
+def craters(vw, h, alb, C, a_hi, seed, fresh=.12, clus=.0, keep=None, slope=2., stop=24, **kw):
+    """Popolazione N(>a) = C a^-slope, dal raggio a_hi fino al pixel; pochi freschi, molti consumati; clus = quanto si addensano a gruppi."""
+    hi = a_hi; k0 = C * a_hi ** (slope - 2)
+    for band in range(stop):
+        lo = hi / 1.5
+        if hi * vw.ppr < 1.3: break
+        rs = np.random.default_rng(seed * 1000 + band); n = int(round(k0 * (lo ** -slope - hi ** -slope))) if band > 2 else rs.poisson(k0 * (lo ** -slope - hi ** -slope))
+        a = lo * (1 - rs.uniform(0, 1, n) * (1 - (lo / hi) ** slope)) ** (-1 / slope); z = rs.uniform(-.02, 1, n); ph = rs.uniform(0, 2 * np.pi, n); q = np.sqrt(1 - z * z); c = np.stack([q * np.cos(ph), q * np.sin(ph), z], 1)
+        age = np.where(rs.uniform(0, 1, n) < fresh, rs.uniform(0, .3, n), .25 + .75 * rs.uniform(0, 1, n)); u = rs.uniform(0, 1, n); hi = lo; e = 2.95 * a
+        s = (c[:, 0] > vw.sx[0] - e) & (c[:, 0] < vw.sx[-1] + e) & (c[:, 1] < vw.sy[0] + e) & (c[:, 1] > vw.sy[-1] - e)
+        if clus and s.any(): dens = 1 + clus * 2.2 * fbm(c[s, 0].astype(F) * 1.3, c[s, 1].astype(F) * 1.3, 4.3, 4, seed + 70, .6); s[s] = u[s] * (1 + clus) < np.clip(dens, .05, 9)
+        if keep is not None and s.any(): s[s] = rs.uniform(0, 1, n)[s] < keep(c[s])
+        # sequenza di forme legata alla fascia intera: uguale in ogni inquadratura
+        pits_sel(vw, h, alb, c, a, age, s, np.random.default_rng(seed * 1000 + 500 + band), **kw)
+
+
+def pits_sel(vw, h, alb, c, a, age, s, rs, **kw):
+    class _R:                                                       # estrae i numeri per tutti e ne tiene solo la parte visibile
+        def normal(_, m, d, n): return rs.normal(m, d, len(a))[s]
+        def uniform(_, l, u, n): return rs.uniform(l, u, len(a))[s]
+    if s.any(): pits(vw, h, alb, c[s], a[s], age[s], _R(), **kw)
+
+
+# ---------------------------------------------------------------- il cratere del portale (complesso: terrazze, fondo di roccia fusa, picchi centrali)
+def portal_crater(vw, h, alb, dP, ang, warp):
+    e = PA * 3.3; j0, j1 = np.searchsorted(vw.sx, (PORT[0] - e, PORT[0] + e)); i0, i1 = np.searchsorted(-vw.sy, (-PORT[1] - e, -PORT[1] + e))
+    X, Rd = np.full(vw.shape, 9, F), np.zeros(vw.shape, F)
+    if j1 - j0 < 2 or i1 - i0 < 2: return X, Rd
+    w = (slice(i0, i1), slice(j0, j1)); i_ = 1 - sstep(.90, 1.25, dP[w]); lev = float((h[w] * i_).sum()) / max(float(i_.sum()), 1e-6); del i_
+    for i in range(i0, i1, 400):                                    # a strisce, per non riempire la memoria
+        q = (slice(i, min(i + 400, i1)), slice(j0, j1)); X[q], Rd[q] = _portal(vw, h, alb, dP, ang, warp, q, lev)
+    return X, Rd
+
+
+def _portal(vw, h, alb, dP, ang, warp, q, lev):
+    ppr = vw.ppr; U, V = vw.U[q], vw.V[q]; th = ang[q]; wp = warp[q]; o = dict(ppr=ppr)
+    med = fbm(U, V, 21, 5, 503, .8, **o); fin = fbm(U, V, 62, 8, 504, .82, **o)
+    x = dP[q] / (1 + .060 * (ring(th, 501, 1.5, 3, 1.1, 'billow') + .05) + .012 * ring(th, 502, 5, 4, .9) + .016 * wp + .006 * med)      # orlo a smerli: nicchie di frana
+    fl = .55 + .045 * ring(th, 505, 1.3, 3, .8); t = np.clip((x - fl) / (1 - fl), 0, 1)
+    # pareti: gradoni che si fondono e si interrompono, scarpate ripide e ripiani quasi piani
+    bow = 4 * t * (1 - t); jog = polar(th, x * 0, 1.9, 1, 3, 516, .8); lob = polar(th + .10 * med, x, 1.45, 1.5, 3, 506, .8)
+    s = t ** 1.15 * 3.7 + bow * (1.10 * lob + .40 * sstep(-.16, .16, jog) + .25 * med + .07 * fin); k = np.floor(s); u = s - k
+    mix = np.clip(.72 + 1.2 * polar(th + 7, x, 1.7, 2.6, 3, 517, .8), .30, .95); st = (k + sstep(.36, .95, u) * .94 + .06 * u) / 3.7; w = np.clip((1 - mix) * t + mix * st, 0, 1.05); w = w * (.46 + .54 * w)
+    scarp = sstep(.34, .55, u) * (1 - sstep(.82, 1, u)) * bow * mix
+    flute = polar(th + .05 * med, x, 9, 1.2, 5, 507, .7)
+    D, rim = F(.0350), F(.0058); ins = -D + (D + rim) * w
+    ins += scarp * .0013 * flute + bow * (.0010 * flute + (.0010 * med + .0011 * fin)) + sstep(0, .10, t) * (1 - sstep(.88, 1, t)) * F(.0005) * fbm(U, V, 190, 5, 508, .7, mode='billow', **o)
+    # fondo: colata liscia a nord-ovest, collinette a sud-est, fratture sottili
+    a = th - .4; hum = sstep(-.35, .55, np.cos(a + 1.05) + .9 * med + .2 * wp); flo = 1 - sstep(.0, .12, t)
+    ins += flo * (hum * (.0013 * np.maximum(fbm(U, V, 44, 5, 509, .75, mode='billow', **o), -.25) + .0009 * fin) + .0006 * med + (1 - hum) * .00016 * fin)
+    crk = fbm(U + .010 * med, V, 30, 2, 510, 1.1, mode='ridge', **o); ins -= flo * (1 - .75 * hum) * sstep(.94, .995, crk) * F(.00022) * sstep(-.1, .5, ring(th, 515, 1.2, 2))
+    # picchi centrali: massicci a creste
+    dx, dy = (vw.px_[q] - F(PORT[0])) / F(PA), (vw.py_[q] - F(PORT[1])) / F(PA); wx, wy = dx + .040 * med + .012 * fin, dy + .040 * fbm(U, V, 21, 5, 511, .8, **o)
+    pk = np.zeros(x.shape, F); rg = fbm(U, V, 36, 6, 512, .85, mode='ridge', **o)
+    for ox, oy, rx, ry, ro, H in ((-.055, .055, .150, .085, .7, 1.), (.075, -.015, .125, .080, -.5, .80), (-.015, -.105, .100, .055, .25, .55), (.150, .095, .065, .045, .9, .36), (-.160, -.050, .060, .040, -.2, .28), (.055, .150, .045, .035, .4, .22)):
+        cr, sr = math.cos(ro), math.sin(ro); g = np.sqrt((((wx - ox) * cr + (wy - oy) * sr) / rx) ** 2 + (((wy - oy) * cr - (wx - ox) * sr) / ry) ** 2); np.maximum(pk, H * np.where(g < 1.3, np.maximum(1 - g / 1.3, 0) ** 1.25, 0), out=pk)
+    pk = pk * (.78 + .36 * rg + .12 * fin); ins += pk.astype(F) * F(.0140)
+    # fuori: orlo, collinette, poi solchi radiali che svaniscono
+    y = np.maximum(x, 1); z = np.exp(-(y - 1) / .42); rad = polar(th + .06 * med + .05 * wp, np.log(y) * 2.2, 8.5, 1.7, 6, 513, .95)
+    out = F(rim * 1.15) * np.maximum(x, .8) ** -3.4 + z * (.0009 * med + .0007 * fin) + sstep(1.02, 1.35, y) * np.exp(-(y - 1) / .62) * F(.00120) * rad + sstep(1.0, 1.05, y) * np.exp(-((y - 1.16) / .12) ** 2) * F(.0012) * polar(th + .05 * med, y, 2.6, 7.5, 4, 514, .95)
+    out *= 1 - sstep(2.5, 3.2, y)
+    b = h[q]; i_ = 1 - sstep(.90, 1.25, x); ii = i_ * F(.96); b = b * (1 - ii) + F(lev) * ii
+    ins = ins + np.maximum(x - 1, 0) * F(.10); kk = F(.0007); lo = np.minimum(ins, out); e_ = (lo - kk * np.log1p(np.exp(-np.minimum(np.abs(ins - out) / kk, 30)))).astype(F)      # orlo arrotondato (minimo morbido)
+    e_ = np.where(x > 1.25, out, e_); h[q] = b * (1 - .45 * np.exp(-np.maximum(x - 1, 0) / .30) * (x > 1)) + F(lev * .45) * np.exp(-np.maximum(x - 1, 0) / .30) * (x > 1) + e_
+    # albedo: pareti fresche chiare con colature, fondo più scuro, picchi chiari, coltre chiara a ventaglio
+    wall = sstep(.02, .25, t) * (x < 1.03)
+    al = wall * (.075 + .12 * flute + .05 * fin + .07 * scarp) - flo * (1 - sstep(.02, .10, pk)) * (.050 * (1 - hum) + .02 - .05 * med) + sstep(.05, .30, pk) * (.12 + .10 * fin)
+    al += (x >= 1) * (np.exp(-(y - 1) / .30) * (.10 + .12 * rad) + np.exp(-(y - 1) / .9) * .10 * np.clip(rad, -.3, 1)) * (1 - sstep(2.4, 3.2, y))
+    alb[q] += al.astype(F); return x, rad
+
+
+def secondaries(vw, h, alb):
+    """Crateri secondari del portale: catene radiali, grappoli e una nube di fori minuti."""
+    rs = np.random.default_rng(77); e, no = tangent(PORT); C, A, G = [], [], []
+    def put(ds, th, a, ag): v = PORT + (e * np.cos(th)[:, None] + no * np.sin(th)[:, None]) * (ds * PA)[:, None]; C.append(v / np.linalg.norm(v, axis=1)[:, None]); A.append(a); G.append(ag)
+    for _ in range(95):                                             # catene
+        n = rs.integers(4, 17); t0 = rs.uniform(-np.pi, np.pi); d0 = 1.55 + rs.exponential(.75); a = .0011 * (1 - rs.uniform(0, 1, n)) ** -.38 * rs.uniform(.8, 1.9); a = np.minimum(a, .0062)
+        d = d0 + np.cumsum(a * rs.uniform(1.1, 2.6, n)) / PA; put(d, t0 + rs.normal(0, .0045, n) + rs.normal(0, .10) * (d - d0) / d0, a, rs.uniform(.30, .75, n))
+    for _ in range(46):                                             # grappoli
+        n = rs.integers(6, 30); t0 = rs.uniform(-np.pi, np.pi); d0 = 1.5 + rs.exponential(.8); put(d0 + rs.normal(0, .10, n), t0 + rs.normal(0, .045, n), np.minimum(.0010 * (1 - rs.uniform(0, 1, n)) ** -.5, .0055), rs.uniform(.35, .85, n))
+    n = 6500; put(1.25 + rs.exponential(.75, n), rs.uniform(-np.pi, np.pi, n), np.minimum(.00042 * (1 - rs.uniform(0, 1, n)) ** -.48, .003), rs.uniform(.3, .9, n))
+    pits(vw, h, alb, np.concatenate(C), np.concatenate(A), np.concatenate(G), rs, ve=1.25, el=.16, flat=.4)
+
+
+# ---------------------------------------------------------------- raggi: filamenti lunghi, sottili e deboli attorno ai crateri giovani
+def rays(vw, wu, warp):
+    k = max(1, int(round(.0011 * vw.ppr))); sub = (slice(None, None, k),) * 2; p = [t[sub] for t in (vw.px_, vw.py_, vw.pz)]; wl, wp = wu[sub], warp[sub]; ray = np.zeros(wl.shape, F); pp = vw.ppr / k
+    brk = np.clip(.62 + 1.1 * fbm(vw.U[sub], vw.V[sub], 27, 5, 63, .55, ppr=pp), .12, 1.5)                      # interruzioni lungo i raggi
+    for i, (la, lo, D, ln, st, n) in enumerate(RAYS):
+        c = sel(la, lo); a0 = D / 2 / KM; e, no = tangent(c); a = p[0] * F(e[0]) + p[1] * F(e[1]) + p[2] * F(e[2]); b = p[0] * F(no[0]) + p[1] * F(no[1]) + p[2] * F(no[2]); cd = p[0] * F(c[0]) + p[1] * F(c[1]) + p[2] * F(c[2])
+        sd = np.sqrt(a * a + b * b); d = np.arctan2(sd, cd).astype(F); th = np.arctan2(b, a).astype(F)
+        if d.min() > ln * 1.35: continue
+        rr = np.random.default_rng(900 + i); y = np.maximum(d / F(a0), .2); acc = np.zeros(wl.shape, F)
+        fil = polar(th + .05 * wp, np.log(y) * .55, 15, 1.1, 5, 920 + i, .55); fan = polar(th, np.log(y) * .4, 2.3, .6, 3, 940 + i, .7)
+        for j in range(n):                                          # ogni raggio parte tangente all'orlo, si assottiglia e svanisce
+            t = rr.uniform(-np.pi, np.pi); l = ln * (.22 + 1.0 * rr.uniform() ** 1.9); off = rr.normal(0, .75) * a0; wd = (.0011 + .0021 * rr.uniform() ** 2) * (1 + .7 * l); am = .30 + .70 * rr.uniform() ** 1.5
+            u, v = a * F(math.cos(t)) + b * F(math.sin(t)), b * F(math.cos(t)) - a * F(math.sin(t)); q = np.clip(u / F(l), 0, 1); pr = (v - F(off) - F(rr.normal(0, .035)) * u * u / F(l) + F(.0045) * wl * q + F(.0009) * wp) / (F(wd) * (.75 + 1.1 * q))
+            acc += (np.exp(-pr * pr) + .30 * np.exp(-np.abs(pr) * .55)) * (u > 0) * (1 - q) ** 1.35 * sstep(.7 * a0, 2.2 * a0, u) * F(am)
+        halo = np.exp(-np.maximum(y - 1, 0) / 1.5) * (.42 + .55 * fil + .75 * fan + .3 * wp) + .55 * np.exp(-np.maximum(y - 1, 0) / 4.2) * np.clip(.10 + 1.0 * fil + 1.5 * fan, 0, 1.3)
+        ray += F(st) * (np.minimum(acc, 1.25) * brk * (.62 + .5 * np.exp(-d / F(ln * .3))) + np.maximum(halo, 0) * sstep(.75, 1.02, y))
+    return upsample(ray, k, vw.shape)
+
+
+def fresh_albedo(alb, q, x, st, vw, warp, seed):
+    """Cratere giovane visto col Sole alto: pareti chiare con bande radiali scure, fondo grigio, colletto scuro di roccia fusa."""
+    f = fbm(vw.U[q], vw.V[q], 150, 4, seed, .6, ppr=vw.ppr); alb[q] += F(st) * (sstep(.42, .72, x) * (1 - sstep(.98, 1.10, x)) * (.15 + .22 * f + .20 * warp[q]) - (1 - sstep(.38, .52, x)) * .05 - .035 * np.exp(-((x - 1.22) / .13) ** 2) + .03 * np.exp(-((x - 1.02) / .06) ** 2)).astype(F)
+
+
+def light(vw, h):
+    """Sole + luce rimbalzata: (mu0, mu, ombra, copertura, coseno verso le pareti illuminate di fronte)."""
+    g = F(vw.ppr); hy, hx = np.gradient(h); hx *= g; hy *= -g; dot = hx * vw.px_ + hy * vw.py_; hx -= dot * vw.px_; hy -= dot * vw.py_
+    nx, ny, nz = vw.px_ - hx, vw.py_ - hy, vw.pz + dot * vw.pz; del hx, hy, dot; k = 1 / np.sqrt(nx * nx + ny * ny + nz * nz); nx *= k; ny *= k; nz *= k; del k
+    mu0 = nx * F(L[0]) + ny * F(L[1]) + nz * F(L[2]); mb = np.clip(.45 - .60 * (nx * F(L[0]) + ny * F(L[1])) + .25 * nz, 0, None); mu = np.clip(nz, .02, 1); del nx, ny, nz
+    zz = (1 + h) ** 2 - vw.r2; cov = np.clip(zz * g * .5 + .5, 0, 1); Z = np.where(zz > 0, np.sqrt(np.maximum(zz, 0)), -1).astype(F); del zz
+    return mu0, mu, shadows(vw, Z, L), cov, mb
+
+
 def moon(vw):
-    U, V, ppr = vw.U, vw.V, vw.ppr; p = (vw.px_, vw.py_, vw.pz); km = 1 / KM
+    U, V, ppr = vw.U, vw.V, vw.ppr; p = (vw.px_, vw.py_, vw.pz); km = 1 / KM; o = dict(ppr=ppr)
     def dots(c): return p[0] * F(c[0]) + p[1] * F(c[1]) + p[2] * F(c[2])
-    wu = fbm(U, V, 3.1, 7, 11, .9, ppr=ppr); wv = fbm(U, V, 3.1, 7, 12, .9, ppr=ppr)
-    warp = fbm(U, V, 14, 5, 13, .75, ppr=ppr)
+    wu = fbm(U, V, 3.1, 7, 11, .9, **o); wv = fbm(U, V, 3.1, 7, 12, .9, **o)
+    warp = fbm(U, V, 14, 5, 13, .75, **o)
     # --- bacini dei mari
     m = np.full(vw.shape, -1, F); tint = np.zeros(vw.shape, F)
     for la, lo, rn, re, rot, dp, tn in MARIA:
         c = sel(la, lo); e, n = tangent(c); a, b = dots(e) + .075 * wu, dots(n) + .075 * wv; r = math.radians(rot); a, b = a * F(math.cos(r)) - b * F(math.sin(r)), a * F(math.sin(r)) + b * F(math.cos(r))
         d = np.sqrt((a / F(math.sin(math.radians(re)))) ** 2 + (b / F(math.sin(math.radians(rn)))) ** 2); q = np.where(dots(c) > .2, (1 - d) * F(dp), -1); q = np.clip(q, -1, .5)
         m = np.where(q > m, q, m); tint += F(tn) * sstep(-.1, .4, q)
+    del a, b, d, q
     near = sstep(-.45, -.02, m)
     # --- altipiani: rilievo di base + crateri antichi
-    h = fbm(U, V, 2.2, 5, 21, .8, ppr=ppr) * F(1.7 * km) * (1 - .5 * near)
+    h = fbm(U, V, 2.2, 5, 21, .8, **o) * F(1.7 * km) * (1 - .5 * near)
     alb = np.zeros(vw.shape, F)
-    def in_mare(c): return m[np.clip(np.searchsorted(-vw.sy, -c[:, 1]), 0, vw.shape[0] - 1), np.clip(np.searchsorted(vw.sx, c[:, 0]), 0, vw.shape[1] - 1)]
     for la, lo, D, ag in sorted(OLD, key=lambda t: -t[3]): stamp(vw, h, sel(la, lo), D / 2 / KM, ag, warp=warp, k_flat=.7)
-    small_craters(vw, h, alb, .15, .045, 5, warp=warp, age=(.25, 1))
+    craters(vw, h, alb, .20, .045, 5, fresh=.16, clus=.25, ve=1.6, el=.075)
     # catene montuose
-    ridg = fbm(U, V, 26, 6, 31, .85, mode='ridge', ppr=ppr)
+    ridg = fbm(U, V, 26, 6, 31, .85, mode='ridge', **o)
     for la, lo, rr, a0, a1, H in RINGS:
         c = sel(la, lo); e, n = tangent(c); a, b = dots(e) + .02 * wu, dots(n) + .02 * wv; d = np.degrees(np.arctan2(np.sqrt(a * a + b * b), dots(c))) / rr; az = np.degrees(np.arctan2(a, b)) % 360
         win = 1. if a1 - a0 >= 360 else np.clip(np.minimum((az - a0) % 360, (a1 - az) % 360) / 12, 0, 1) * (((az - a0) % 360) < (a1 - a0))
         prof = np.where(d < 1, np.exp(-((d - 1) / .035) ** 2), np.exp(-(d - 1) / .11)); h += (prof * win * H * (.35 + 1.3 * ridg)).astype(F) * F(2.4 * km)
-    del ridg, d, az, win, prof, a, b
-    # --- colata di lava: allaga tutto ciò che sta sotto il livello
-    h -= F(5.2 * km) * sstep(-.10, .22, m); lev = F(-2.1 * km); soft = F(.30 * km)
-    mare = sstep(-soft, soft, lev - h) * sstep(-.42, -.24, m)
-    lava = lev + fbm(U, V, 6, 4, 41, .9, ppr=ppr) * F(.16 * km) + np.maximum(fbm(U, V, 7.5, 3, 42, 1, mode='ridge', ppr=ppr) - .70, 0) * F(1.1 * km)      # creste di compressione
-    h = h * (1 - mare) + (lava + (h - lev) * F(.05)) * mare
-    del lava
+    del ridg, d, az, win, prof, a, b, wv
+    # --- colata di lava: allaga tutto ciò che sta sotto il livello, solo dentro i bacini (niente laghetti isolati)
+    h -= F(5.2 * km) * sstep(-.10, .22, m); lev = F(-2.1 * km); soft = F(.55 * km); rag = fbm(U, V, 19, 7, 43, .62, **o)
+    mare = sstep(-soft, soft, lev - h + rag * F(.7 * km)) * sstep(-.17, -.02, m + .10 * rag); top = sstep(.15 * km, 1.3 * km, h - lev)
+    wr = fbm(U + .02 * wu, V, 5.2, 3, 42, 1, mode='ridge', **o); wr = np.maximum(wr - .62, 0); wr = wr * (1 + .9 * fbm(U, V, 60, 4, 44, .8, **o))                    # creste di compressione, corrugate
+    lava = lev + fbm(U, V, 6, 4, 41, .9, **o) * F(.16 * km) + wr * F(1.15 * km); flow = fbm(U + .05 * wu, V - .03 * wu, 4.2, 6, 45, .72, **o); lava += (sstep(-.012, .012, flow) + sstep(-.010, .010, flow - .22) + sstep(-.010, .010, flow + .25)) * F(.025 * km)      # fronti delle colate
+    h = h * (1 - mare) + (lava + (h - lev) * F(.05)) * mare; del lava, wr
+    # bordo dei mari: polvere chiara e scura mescolate su 2-4 unità, con sfrangiature
+    shore = 1 - soft_blur(vw, mare, .026); md = soft_blur(vw, mare, .0062); md = md + 4 * md * (1 - md) * (.34 * rag + .22 * fbm(U, V, 75, 6, 46, .55, **o)); md = sstep(.08, .92, md) * (1 - .55 * top); del rag, top
     # --- rugosità fine
-    hi = 1 - mare
-    h += fbm(U, V, 38, 9, 22, .92, ppr=ppr) * F(.75 * km) * (hi * .93 + .07)
+    hi = 1 - mare; del mare
+    h += fbm(U, V, 38, 9, 22, .92, **o) * F(.75 * km) * (hi * .93 + .07)
     # --- crateri giovani, il portale e la loro coltre
-    for la, lo, D, ag in YOUNG: stamp(vw, h, sel(la, lo), D / 2 / KM, ag, warp=warp, ext=2.6)
-    dP = np.sqrt((p[0] - F(PORT[0])) ** 2 + (p[1] - F(PORT[1])) ** 2 + (p[2] - F(PORT[2])) ** 2) / F(PA)
-    ang = np.arctan2(p[1] - F(PORT[1]), p[0] - F(PORT[0]))
-    radial = polar(ang.astype(F), np.minimum(dP, 6), 4.6, 1.45, 5, 51, .7)
-    blanket = sstep(1, 1.08, dP) * np.exp(-np.maximum(dP - 1, 0) / .55)
-    h += blanket * radial * F(2.0 * km)
-    stamp(vw, h, PORT, PA, 0, warp=warp * .55 + .5 * wu, k_flat=.95, depth=.098, floor=.30, peak=0, ext=2.6, terr=.085, wa=.045)
-    wallP = sstep(.3, .6, dP) * (1 - sstep(.97, 1.03, dP)); h += wallP * fbm(U, V, 34, 7, 52, .85, ppr=ppr) * F(4.5 * km)
-    slump = polar(ang.astype(F) + .6 * warp, dP + .05 * warp, 1.3, 6.5, 3, 53, 1.1); h += wallP * (np.abs(slump) * -2 + .5) * F(6.5 * km)          # terrazze franate, concentriche
-    small_craters(vw, h, alb, .030, .011, 6, warp=warp, age=(0, .8), bright=.30)
-    # crateri secondari attorno al portale
-    rs = np.random.default_rng(77); n = 420; ds = 1.35 + rs.exponential(.55, n); th = rs.uniform(0, 6.283, n) ; th += .25 * np.sin(th * 7); e, no = tangent(PORT)
-    cs = PORT + (e * np.cos(th)[:, None] + no * np.sin(th)[:, None]) * (ds * PA)[:, None]; cs /= np.linalg.norm(cs, axis=1)[:, None]
-    for c, a in zip(cs, .0028 * (1 - rs.uniform(0, 1, n)) ** -.45): stamp(vw, h, c, min(a, .011), .35, warp=warp, k_flat=.5, ext=2)
-    del wallP, slump, wv, ang
+    for i, (la, lo, D, ag) in enumerate(YOUNG):
+        r = stamp(vw, h, sel(la, lo), D / 2 / KM, ag, warp=warp, ext=2.6, ve=1.6 if ag or D > 80 else 2.3, wa=.10, terr=.055)
+        if r is not None and ag <= .05: fresh_albedo(alb, r[0], r[1], 1. if ag == 0 and D < 80 else .35, vw, warp, 950 + i)
+    dP = np.sqrt((p[0] - F(PORT[0])) ** 2 + (p[1] - F(PORT[1])) ** 2 + (p[2] - F(PORT[2])) ** 2) / F(PA); ang = np.arctan2(p[1] - F(PORT[1]), p[0] - F(PORT[0])).astype(F)
+    xP, rad = portal_crater(vw, h, alb, dP, ang, warp); del dP, ang
+    secondaries(vw, h, alb)
+    craters(vw, h, alb, .034, .010, 6, fresh=.28, clus=.8, halo=.24, halo_p=.09, ve=1.3, slope=2.15, keep=lambda c: np.where(np.linalg.norm(c - PORT, axis=1) < PA * 1.15, .45, 1.))
     # --- albedo
-    A = .47 * (1 + .30 * fbm(U, V, 3.6, 8, 61, .5, ppr=ppr) + .10 * fbm(U, V, 40, 5, 64, .4, ppr=ppr)); nu = fbm(U, V, 2.6, 8, 62, .75, ppr=ppr); unit_ = sstep(-.02, .02, nu) * .5 + sstep(.24, .28, nu) * .35 - sstep(-.02, .02, -.26 - nu) * .45      # colate di lava di eta' diverse
-    Am = .175 * (1 + .20 * unit_ + .16 * fbm(U, V, 9, 8, 65, .45, ppr=ppr) + .10 * fbm(U, V, 70, 4, 66, .3, ppr=ppr) - .16 * np.clip(tint, -1, 1.2))
-    del nu, unit_
-    dark = np.maximum(mare, .75 * sstep(-.16, .1, m)) * sstep(1.0, 1.35, dP + .25 * radial); A = A * (1 - dark) + Am * dark
-    A = np.where(m < -.3, A, A * (1 - .10 * hi * near))
-    sub = (slice(None, None, 4), slice(None, None, 4)); full = p; p = tuple(t[sub] for t in p); wl = wu[sub]; ray = np.zeros(wl.shape, F); clump = np.clip(.72 + 1.5 * fbm(U, V, 34, 6, 63, .45, ppr=ppr), .08, 1.8)
-    for i, (la, lo, ln, st, k) in enumerate(RAYS):
-        c = sel(la, lo); e, n = tangent(c); a, b = dots(e), dots(n); d = np.arctan2(np.sqrt(a * a + b * b), dots(c)).astype(F); th = np.arctan2(a, b); rr = np.random.default_rng(900 + i); acc = np.zeros(wl.shape, F)
-        for j in range(int(k * 2.2)):
-            t = rr.uniform(-np.pi, np.pi); l = ln * (.25 + .75 * rr.uniform() ** 1.6); wd = .0052 * (.4 + 1.2 * rr.uniform() ** 2) * (1 + .5 * (l / .6)); dt = (th - t + np.pi) % (2 * np.pi) - np.pi
-            perp = np.sin(np.clip(dt, -1.5, 1.5)) * np.sin(d) + .009 * wl; acc += np.exp(-(perp / (wd * (.6 + .9 * d / l))) ** 2).astype(F) * (np.abs(dt) < 1.4) * (1 - sstep(.45, 1, d / l)) * F(.4 + .6 * rr.uniform())
-        ray += np.minimum(acc, 1.3) * F(st) * (.30 + .7 * np.exp(-d / (ln * .30))) + F(st * .9) * np.exp(-(d / (.012 + ln * .055)) ** 1.5) + F(st * .28) * np.exp(-d / (ln * .22))
-    p = full; ray = upsample(ray, 4, vw.shape) * clump
-    A = A + (F(.80) - A) * np.clip(ray * .44, 0, .8) + alb * (.55 + .45 * hi)
-    A = A + .16 * np.exp(-np.maximum(dP - .9, 0) / .25) * (dP > .8) * (.75 + .5 * radial) + .05 * blanket * radial
-    del ray, clump, alb, warp, wu, hi, near, mare, m, blanket, radial, dP, Am
+    A = .47 * (1 + .30 * fbm(U, V, 3.6, 8, 61, .5, **o) + .12 * fbm(U, V, 40, 6, 64, .45, **o)); nu = fbm(U + .04 * wu, V, 2.6, 8, 62, .75, **o)
+    unit_ = sstep(-.05, .05, nu) * .50 + sstep(.20, .30, nu) * .40 - sstep(-.05, .05, -.26 - nu) * .50 + .30 * sstep(-.02, .02, flow) - .22 * sstep(-.02, .02, flow - .22); del nu, flow       # colate di età diverse
+    Am = .162 * (1 + .27 * unit_ + .42 * shore + .15 * fbm(U, V, 9, 8, 65, .5, **o) + .13 * fbm(U, V, 70, 6, 66, .4, **o) - .19 * np.clip(tint, -1, 1.2)); del unit_, shore
+    dark = np.maximum(md, .45 * sstep(-.14, .1, m)); del md
+    dark = dark * sstep(1.0, 1.55, xP + .35 * rad); A = A * (1 - dark) + Am * dark; del Am
+    A = np.where(m < -.3, A, A * (1 - .10 * hi * near)); del near, m, xP, rad
+    ray = rays(vw, wu, warp); del warp, wu
+    A = A + (F(.70) - A) * np.clip(ray * .40, 0, .62) + alb * (.55 + .45 * hi); del ray, alb, hi
     # --- luce
-    mu0, mu, lit, cov = surface(vw, h, L); del h
-    m0 = np.clip(mu0, 0, 1)
-    I = (.62 * 2 * m0 / (m0 + mu) + .55 * m0) * lit * np.clip(A, .05, 1.1)
-    warm = np.stack([1 + .035 * (1 - dark) - .035 * dark * tint, np.ones(vw.shape, F), .93 - .02 * (1 - dark) + .06 * dark * (1 + tint)], -1)
-    warm *= (I * F(1.18))[..., None]; amb = (F(.0035) + F(.0075) * mu) * np.clip(A, 0, 1)                                              # luce cinerea della Terra
-    for k, (t, o) in enumerate(((.72, .0008), (.85, .0011), (1.12, .0032))): warm[..., k] += amb * F(t) + F(o)
+    mu0, mu, lit, cov, mb = light(vw, h); del h
+    m0 = np.clip(mu0, 0, 1); A = np.clip(A, .05, 1.1)
+    E = (.62 * 2 * m0 / (m0 + mu) + .55 * m0) * lit; del m0, mu0
+    I = E * A; bnc = soft_blur(vw, I * cov, .030); I += mb * bnc * A * F(.22); del E, bnc, mb                                      # le pareti al sole rischiarano le ombre
+    warm = np.stack([1 + .035 * (1 - dark) - .035 * dark * tint, np.ones(vw.shape, F), .93 - .02 * (1 - dark) + .06 * dark * (1 + tint)], -1).astype(F); del dark, tint
+    warm *= (I * F(1.18))[..., None]; del I; amb = (F(.0035) + F(.0075) * mu) * np.clip(A, 0, 1)                                     # luce cinerea della Terra
+    for k, (t, f) in enumerate(((.72, .0008), (.85, .0011), (1.12, .0032))): warm[..., k] += amb * F(t) + F(f)
     return warm, cov
 
 
 def image(x, y, w, px):
     vw = View(x, y, w, px, 2, pad=.12); sky = stars(x, y, w, px, 16)
+    vw.X = vw.Y = None                                              # non servono più: a 5200 px pesano 330 MB
     if vw.ok: sky = vw.compose(*moon(vw), sky)
     return np.clip(tone(sky, 1.06), 0, 1) ** 1.06
 
