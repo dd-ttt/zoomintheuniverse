@@ -94,9 +94,9 @@ def water_image(n=900):
     for f, am, sd in ((11, .50, 1), (27, .42, 2), (61, .26, 3), (140, .12, 4)): ray += am * noise2(th * f, Y * .0007 + sd * 3.3, sd)
     ray = np.clip(ray * 1.25 + .30, 0, 1.2) ** 1.8 * np.exp(-np.clip(Y - 40, 0, None) / 480) * np.exp(-((X - 390 - .20 * Y) / 310) ** 2)
     col = col + glow[..., None] * np.array([.16, .40, .46]) + ray[..., None] * np.array([.09, .25, .31]) * .80
-    q = np.hypot((X - 612) / 150, (Y - 392) / 120) + .22 * noise2(X * .012, Y * .012, 7); dk = (np.exp(-q ** 2) * .55)[..., None]      # acqua profonda verde-petrolio (lì nasce il plancton)
-    col = col * (1 - dk) + srgb('#073f55') * dk
-    k = smooth(330, 500, np.hypot(X - 500, Y - 500))[..., None] * .62
+    q = np.hypot((X - 606) / 150, (Y - 386) / 118) + .22 * noise2(X * .012, Y * .012, 7); dk = (np.exp(-q ** 2) * .72)[..., None]      # acqua profonda verde-petrolio (lì nasce il plancton)
+    col = col * (1 - dk) + srgb('#063b50') * dk
+    k = smooth(330, 500, np.hypot(X - 500, Y - 500))[..., None] * .68
     return col * (1 - k) + srgb('#0b4f8a') * k
 
 
@@ -177,14 +177,14 @@ def sea(name, body, rough=.6, bump=None, haze=True, caust=1.0, spec=.35, sss=0.0
         q = n.m('DIVIDE', D / 10, n.m('SUBTRACT', D, sp.outputs[2])); sx, sy = n.m('MULTIPLY', sp.outputs[0], q), n.m('MULTIPLY', sp.outputs[1], q)
         uv = n.new('CombineXYZ', X=n.m('ADD', sx, .5), Y=n.m('ADD', sy, .5)).outputs[0]; wc = n.img(IM['water'], uv, 'EXTEND')
         f = n.m('SUBTRACT', 1, n.m('EXPONENT', n.m('MULTIPLY', d, -k)))
-        rr = n.m('SQRT', n.m('ADD', n.m('MULTIPLY', sx, sx), n.m('MULTIPLY', sy, sy))); f = n.m('SUBTRACT', 1, n.m('MULTIPLY', n.m('SUBTRACT', 1, f), n.rng(rr, .28, .50, 1, .04)))
+        rr = n.m('SQRT', n.m('ADD', n.m('MULTIPLY', sx, sx), n.m('MULTIPLY', sy, sy))); f = n.m('SUBTRACT', 1, n.m('MULTIPLY', n.m('SUBTRACT', 1, f), n.rng(rr, .31, .50, 1, .03)))
         em = n.new('Emission', Color=wc, Strength=1.0); mx = n.new('MixShader', Fac=f); nt.links.new(sh, mx.inputs[1]); nt.links.new(em.outputs[0], mx.inputs[2]); sh = mx.outputs[0]
     if alpha:
         a = alpha(n); tr = n.new('BsdfTransparent'); mx = n.new('MixShader', Fac=a); nt.links.new(tr.outputs[0], mx.inputs[1]); nt.links.new(sh, mx.inputs[2]); sh = mx.outputs[0]
     nt.links.new(sh, out.inputs[0]); m.cycles.emission_sampling = 'NONE'; return m          # la foschia emette ma non è una lampada: molto più veloce
 
 
-def coral_mat(name, base, tipc, polyp=60, vary=.25, rough=.75, sss=.12, trans=None, bump=.6, bd=.012):
+def coral_mat(name, base, tipc, polyp=60, vary=.25, rough=.75, sss=0, trans=None, bump=.6, bd=.012):
     """Corallo: colore dalla base alla punta (attributo tip), colore dell'oggetto, polipi come rilievo fine."""
     def body(n):
         o = n.new('TexCoord').outputs['Object']; t = n.attr('tip').outputs['Factor']; oi = n.new('ObjectInfo')
@@ -258,10 +258,10 @@ def dome(seed, f=26, amp=.022, lump=.10, flat=.78, na=300, nt=150, pits=False):
     R = 1 + lump * fbm3(V, 1.6, 3, seed) + amp * h; g.grid(V * R[..., None] * [1, flat, 1], .5 + .5 * h, None, True); return g
 
 
-def fan(seed, natt=1100):
+def fan(seed, natt=1600):
     """Gorgonia: colonizzazione dello spazio in 2D, rami sempre più fini (legge di Leonardo)."""
     r = np.random.default_rng(seed); A = r.uniform(-1, 1, (natt * 2, 2)); A = A[(A[:, 0] ** 2 + A[:, 1] ** 2) < 1][:natt] * [.78, .72] + [0, .82]
-    P_ = [np.array([0., 0.])]; par = [-1]; step = .032
+    P_ = [np.array([0., 0.])]; par = [-1]; step = .029
     for k in range(4): P_.append(P_[-1] + [r.normal(0, .004), step]); par.append(k)
     for it in range(160):
         if not len(A): break
@@ -270,11 +270,11 @@ def fan(seed, natt=1100):
         for j, v in dirs.items():
             v = np.mean(v, 0) + r.normal(0, .12, 2); q = Q[j] + v / (np.linalg.norm(v) + 1e-9) * step
             if np.min(np.linalg.norm(Q - q, axis=1)) > step * .45: P_.append(q); par.append(j)
-        A = A[np.min(np.linalg.norm(A[:, None] - np.array(P_)[None], axis=2), 1) > .042]
+        A = A[np.min(np.linalg.norm(A[:, None] - np.array(P_)[None], axis=2), 1) > .036]
         if len(P_) > 5200: break
     n = len(P_); w = np.ones(n) * .3; ch = [[] for _ in range(n)]
     for i in range(n - 1, 0, -1): w[par[i]] += w[i]; ch[par[i]].append(i)
-    rad = .0042 * w ** .36; g = Geo(); Q = np.array(P_); z = .07 * noise3(np.c_[Q * 1.6, np.zeros(n)], 1.3, seed) + .015 * noise3(np.c_[Q * 1.6, np.zeros(n)], 7, seed); Q3 = np.c_[Q, z]; st = [(0, None)]
+    rad = .0068 * w ** .30; g = Geo(); Q = np.array(P_); z = .07 * noise3(np.c_[Q * 1.6, np.zeros(n)], 1.3, seed) + .015 * noise3(np.c_[Q * 1.6, np.zeros(n)], 7, seed); Q3 = np.c_[Q, z]; st = [(0, None)]
     while st:                                                                     # catene di segmenti → tubi continui
         i, p = st.pop(); c = [i] if p is None else [p, i]
         while ch[c[-1]]:
@@ -310,8 +310,8 @@ def soft(seed):
 def anemone(seed, n=420):
     r = np.random.default_rng(seed); g = Geo(); g.ball((0, -.10, 0), (.36, .22, .36), 14, .0)
     for i in range(n):
-        q = math.sqrt((i + .5) / n); a = i * 2.39996; p = np.array([q * .36 * math.cos(a), .10 - .20 * q ** 3, q * .36 * math.sin(a)]); d = unit([q * 1.1 * math.cos(a), 1.05 - .75 * q * q, q * 1.1 * math.sin(a)]); L = r.uniform(.17, .27); pts = [p]
-        for k in range(7): sw = .30 * np.array([math.sin(3 * p[0] + 1.0), .2, math.cos(4 * p[2])]) + r.normal(0, .10, 3); d = unit(d + sw * .35); pts.append(pts[-1] + d * L / 7)
+        q = math.sqrt((i + .5) / n); a = i * 2.39996; p = np.array([q * .36 * math.cos(a), .10 - .20 * q ** 3, q * .36 * math.sin(a)]); d = unit([q * 1.1 * math.cos(a), 1.05 - .75 * q * q, q * 1.1 * math.sin(a)]); L = r.uniform(.22, .37); pts = [p]
+        for k in range(7): sw = .55 * np.array([math.sin(3 * p[0] + 1.0), .2, math.cos(4 * p[2])]) + r.normal(0, .10, 3); d = unit(d + sw * .35); pts.append(pts[-1] + d * L / 7)
         g.tube(pts, (.0135, .0135, .013, .0125, .012, .0118, .0125, .0150), 7, (0, 1))
     return g
 
@@ -356,27 +356,27 @@ def build_reef():
     M = dict(stag=coral_mat('stag', '#8a6a38', '#f3e3c0', 75), table=coral_mat('table', '#6a5a34', '#b7a86c', 70), bush=coral_mat('bush', '#b9577a', '#ffd3dc', 60, bump=.9),
              brain=coral_mat('brain', '#3f5a2a', '#c9b46a', 90, bump=.4), por=coral_mat('por', '#a5863c', '#d8c070', 55), fan=coral_mat('fan', '#7a2a86', '#c86ad0', 90, 0), sponge=coral_mat('sponge', '#7a4fc0', '#c3a0ee', 34, bump=.8, bd=.02), lettuce=coral_mat('lettuce', '#8f7f3a', '#d9d6a0', 60, trans=.2))
     def soft_body(n): o = n.new('ObjectInfo').outputs['Color']; return n.mix(n.rng(n.attr('tip').outputs['Factor'], .3, .6), n.mix(.7, o, '#e8cfc6'), o)
-    M['soft'] = sea('soft', soft_body, .4, sss=.3, trans=.25)
-    def an_body(n): t = n.attr('tip').outputs['Factor']; return n.mix(n.rng(t, .80, .95), n.mix(n.rng(t, 0, .8), '#6b6228', '#c9bd7c'), '#d98ac8')
-    M['anem'] = sea('anem', an_body, .35, sss=.35, trans=.35)
+    M['soft'] = sea('soft', soft_body, .4, trans=.25)
+    def an_body(n): t = n.attr('tip').outputs['Factor']; return n.mix(n.rng(t, .80, .95), n.mix(n.rng(t, 0, .8), '#8d7c38', '#e2d29a'), '#dba6d0')
+    M['anem'] = sea('anem', an_body, .35, trans=.40)
     K = {}
     def lib(k, f, m, n=1): K[k] = [f(s).mesh(k + str(s), [M[m]]) for s in range(1, n + 1)]
     lib('stag', staghorn, 'stag', 2); lib('bush', bushy, 'bush', 2); lib('table', table, 'table', 2); lib('fan', fan, 'fan', 2); lib('sponge', sponge, 'sponge', 2); lib('soft', soft, 'soft', 2); lib('lettuce', lettuce, 'lettuce', 2)
     K['brain'] = [dome(3, 26).mesh('brain', [M['brain']])]; K['por'] = [dome(5, 60, .012, .22, .85, pits=True).mesh('por1', [M['por']]), dome(6, 60, .012, .3, .7, pits=True).mesh('por2', [M['por']])]; K['anem'] = [anemone(2).mesh('anem', [M['anem']])]
-    COL = dict(stag=[(1, 1, 1), (.75, .8, 1.5), (1.1, .9, .6), (.8, 1.05, .8)], bush=[(1, 1, 1), (.95, 1.25, .75), (1.1, 1.35, 1.1), (.8, .75, 1.35)], table=[(1, 1, 1), (.72, .95, 1.1), (1.1, .9, .75)], fan=[(1, 1, 1), (1.9, .9, .25), (1.8, .35, .4)], sponge=[(1, 1, 1), (2.0, 2.0, .28), (1.5, .7, .6)],
-               soft=[(.72, .035, .06), (.85, .20, .03), (.78, .16, .30), (.36, .07, .42), (.80, .42, .05)], lettuce=[(1, 1, 1), (.75, 1.05, .8), (1.15, .8, .9)], brain=[(1, 1, 1), (1.2, 1.0, .9), (.7, .95, .9)], por=[(1, 1, 1), (.75, .95, .7), (1.0, .8, 1.15)], anem=[(1, 1, 1)])
+    COL = dict(stag=[(1, 1, 1), (.75, .8, 1.5), (1.1, .9, .6), (.8, 1.05, .8)], bush=[(1.15, .9, 1), (1.25, 1.6, .7), (1.2, 1.5, 1.2), (.85, .7, 1.5), (1.4, .8, .8)], table=[(.95, .80, .60), (.62, .78, .85), (1.0, .72, .55)], fan=[(1, 1, 1), (1.9, .9, .25), (1.8, .35, .4)], sponge=[(1, 1, 1), (2.0, 2.0, .28), (1.5, .7, .6)],
+               soft=[(.72, .035, .06), (.85, .20, .03), (.78, .16, .30), (.36, .07, .42), (.80, .42, .05)], lettuce=[(1.25, 1.05, .7), (.8, 1.1, .8), (1.3, .75, 1.1)], brain=[(1, 1, 1), (1.2, 1.0, .9), (.7, .95, .9)], por=[(1.25, 1, .7), (.75, .95, .7), (1.0, .75, 1.3), (1.2, .8, .8)], anem=[(1, 1, 1)])
     done = []
     def plant(k, x, z, s, c=None, v=None, dy=0, tilt=.12, ry=None):
         y = gy(x, z) + dy; e = .15; nx = (gy(x - e, z) - gy(x + e, z)) / (2 * e); nz = (gy(x, z - e) - gy(x, z + e)) / (2 * e); t = .45
-        R = Matrix.Rotation(math.atan2(nz * t, 1) + r.gauss(0, tilt), 4, 'X') @ Matrix.Rotation(-math.atan2(nx * t, 1) + r.gauss(0, tilt), 4, 'Z') @ Matrix.Rotation(r.uniform(0, 6.283) if ry is None else ry, 4, 'Y')
+        R = Matrix.Rotation(math.atan2(nz * t, 1) + r.gauss(0, tilt), 4, 'X') @ Matrix.Rotation(-math.atan2(nx * t, 1) + r.gauss(0, tilt), 4, 'Z') @ Matrix.Rotation((r.uniform(-.75, .75) if k == 'fan' else r.uniform(0, 6.283)) if ry is None else ry, 4, 'Y')
         put(K[k][r.randrange(len(K[k])) if v is None else v], 0, M=Matrix.Translation((x, y, z)) @ R @ Matrix.Diagonal((s, s * r.uniform(.9, 1.1), s, 1)), color=c or r.choice(COL[k])); done.append((x, z, s * .5))
     # --- protagonisti, sistemati a mano
-    plant('table', -2.75, -1.6, 1.25, (1, 1, 1), 0, .42); plant('table', -1.35, -3.6, 1.0, (.72, .95, 1.1), 1, .5); plant('table', 3.2, -2.6, 1.0, (1.1, .9, .75), 1, .45); plant('stag', -1.6, -.5, .95, (1.05, .95, .75), 0); plant('stag', 2.35, -.9, .85, (.72, .82, 1.6), 1)
+    plant('table', -2.75, -1.6, 1.25, (.86, .74, .58), 0, .42); plant('table', -1.35, -3.6, 1.0, (.62, .80, .88), 1, .5); plant('table', 3.2, -2.6, 1.0, (.95, .70, .55), 1, .45); plant('stag', -1.6, -.5, .95, (1.05, .95, .75), 0); plant('stag', 2.35, -.9, .85, (.72, .82, 1.6), 1)
     plant('brain', -.75, .55, .50, (1, 1, 1), 0, -.02); plant('brain', 1.95, .55, .36, (1.25, 1, .9), 0); plant('por', -2.9, .2, .62, (1, 1, 1), 0); plant('por', 1.2, -3.0, .85, (.75, .95, .7), 1); plant('por', 3.7, -.6, .6, (1.0, .8, 1.15), 0)
     plant('fan', -3.35, -.9, 1.25, (1, 1, 1), 0, -.05, .05, .35); plant('fan', 1.35, -1.9, 1.05, (1.9, .9, .25), 1, -.05, .05, -.3); plant('fan', 3.55, -1.6, 1.15, (1.8, .35, .4), 0, -.05, .05, -.5)
     plant('sponge', -.35, -1.2, .95, (1, 1, 1), 0, -.05); plant('sponge', 2.95, .1, .62, (2, 2, .28), 1, -.05); plant('soft', -2.05, .55, .62, (.72, .035, .06), 0); plant('soft', 1.55, -.35, .72, (.85, .20, .03), 1); plant('soft', .55, -1.6, .6, (.78, .16, .30), 0); plant('por', -.05, .15, .42, (.8, .7, 1.0), 0); plant('anem', -.05, .15, 1.05, None, 0, .40, .02); plant('lettuce', -1.35, .95, .62, (1, 1, 1), 0); plant('lettuce', 2.5, .95, .55, (.75, 1.05, .8), 1); plant('bush', -2.35, 1.15, .62, (1, 1, 1), 0); plant('bush', 1.35, 1.1, .55, (1.1, 1.35, 1.1), 1)
     # --- riempimento: centinaia di colonie, più piccole e fitte, mai nella sabbia
-    kinds = ['bush'] * 6 + ['stag'] * 4 + ['por'] * 4 + ['lettuce'] * 3 + ['brain'] * 2 + ['table'] * 2 + ['soft'] * 3 + ['fan'] * 2 + ['sponge'] * 2
+    kinds = ['bush'] * 6 + ['stag'] * 4 + ['por'] * 4 + ['lettuce'] * 3 + ['brain'] * 2 + ['table'] * 2 + ['soft'] * 5 + ['fan'] * 3 + ['sponge'] * 2
     for _ in range(5200):
         if len(done) > 620: break
         z = 2.6 - 11 * r.random() ** 1.25; x = r.uniform(-5.6, 5.6); s = r.uniform(.14, .34) + (.35 * r.random() ** 3) + .02 * max(0, -z)
@@ -391,7 +391,7 @@ def curve(pts, s):
     x, y = zip(*pts); return PchipInterpolator(x, y)(s)
 
 
-def fish(top, bot, wid, col, fin, tail=(.24, .24, .45), dorsal=(.24, .92, .11), anal=(.58, .92, .09), eye=(.115, .30, .026), iris=(.75, .62, .25), bend=.0, spike=0, pect=.17, ns=72, na=44):
+def fish(top, bot, wid, col, fin, tail=(.24, .24, .45), dorsal=(.24, .92, .11), anal=(.58, .92, .09), eye=(.115, .30, .033), iris=(.75, .62, .25), bend=.0, spike=0, pect=.17, ns=72, na=44):
     """Pesce: corpo in sezioni ellittiche dai profili dorsale/ventrale, pinne raggiate, occhi. Muso verso +x, lunghezza ~1.2."""
     g = Geo(); s = np.linspace(0, 1, ns) ** 1.15; a = np.arange(na) * 2 * math.pi / na; yt, yb, w = curve(top, s), curve(bot, s), curve(wid, s)
     sway = lambda q: bend * np.sin((q - .25) * 3.2) * np.clip(q, 0, 2) ** 1.6
@@ -435,19 +435,19 @@ def species():
     def anth(s, v): return cs(lerp(base(s, '#ff7a2a'), srgb('#ffb35a'), smooth(.1, -.7, v)) , v, .8, .15) * 1.0 + (np.exp(-((v + .15 + .5 * (s - .12)) / .10) ** 2) * (s < .30))[..., None] * (srgb('#c04ad0') - srgb('#ff7a2a')) * .7
     F['anthias'] = [fish(**slim, col=anth, fin=lambda s, v: lerp(base(s, '#ff8a3a'), srgb('#d85ad0'), smooth(1.05, 1.25, s)), tail=(.34, .20, .72), dorsal=(.22, .9, .13), iris=(.9, .45, .7), bend=b) for b in (.05, -.05)]
     def fus(s, v): c = lerp(base(s, '#3f86d8'), srgb('#cfe4f2'), smooth(.15, -.55, v)); c = lerp(c, srgb('#f2c81e'), smooth(.0, .22, v - .95 + s * 1.25)); return lerp(c, srgb('#123a70'), np.exp(-((v - .1) / .06) ** 2) * .4)
-    F['fusilier'] = [fish(**slim, col=fus, fin=lambda s, v: lerp(base(s, '#a8c8e0'), srgb('#f5cc20'), smooth(.8, 1, s)), tail=(.27, .19, .66), bend=b, ns=40, na=24) for b in (.05, -.05, .0)]
-    F['tang'] = [fish(**deep, col=lambda s, v: cs(base(s, '#ffd21a'), v, .8, .12), fin=lambda s, v: base(s, '#ffd83a'), tail=(.20, .20, .25), dorsal=(.18, .93, .15), anal=(.42, .93, .13), iris=(.5, .35, .1), bend=.03)]
+    F['fusilier'] = [fish(**slim, col=fus, fin=lambda s, v: lerp(base(s, '#a8c8e0'), srgb('#f5cc20'), smooth(.8, 1, s)), tail=(.27, .19, .66), bend=b, ns=60, na=36) for b in (.05, -.05, .0)]
+    F['tang'] = [fish(**deep, col=lambda s, v: cs(base(s, '#fcc80f'), v, .70, .08), fin=lambda s, v: base(s, '#ffd83a'), tail=(.20, .20, .25), dorsal=(.18, .93, .15), anal=(.42, .93, .13), iris=(.5, .35, .1), bend=.03)]
     def blue(s, v):
-        c = base(s, '#1f55e0'); m = smooth(.10, -.02, np.abs(v - .42 - .25 * np.sin((s - .2) * 3.2)) - .20) * smooth(.10, .16, s) * smooth(.99, .92, s); hole = np.exp(-(((s - .42) / .13) ** 2 + ((v - .30) / .22) ** 2) ** 2); c = lerp(c, srgb('#0a1024'), m * (1 - hole)); return lerp(c, srgb('#ffd52a'), smooth(.12, 0, np.abs(v)) * smooth(.80, .95, s))
+        c = base(s, '#1a49c4'); m = smooth(.10, -.02, np.abs(v - .42 - .25 * np.sin((s - .2) * 3.2)) - .20) * smooth(.10, .16, s) * smooth(.99, .92, s); hole = np.exp(-(((s - .42) / .13) ** 2 + ((v - .30) / .22) ** 2) ** 2); c = lerp(c, srgb('#0a1024'), m * (1 - hole)); return lerp(c, srgb('#ffd52a'), smooth(.12, 0, np.abs(v)) * smooth(.80, .95, s))
     F['blue'] = [fish(**oval, col=blue, fin=lambda s, v: lerp(base(s, '#1a48c8'), srgb('#ffd52a'), smooth(1.0, 1.03, s) * smooth(.85, .7, np.abs(v))), tail=(.21, .19, .22), iris=(.2, .25, .5), bend=-.05)]
-    def btf(s, v): c = lerp(base(s, '#f7f2dd'), srgb('#ffc61c'), smooth(.42, .72, s + .16 * v)); d = np.abs(((s * 9 + v * 2.4) % 1) - .5); c = lerp(c, srgb('#8d8a78'), smooth(.14, .05, d) * smooth(.62, .5, s) * smooth(.2, .26, s) * .6); return bars(c, s, v, [(.12, .032, '#14120e', .02), (.955, .014, '#14120e', 0)])
-    F['butterfly'] = [fish(**deep, col=btf, fin=lambda s, v: lerp(base(s, '#ffcf30'), srgb('#fff0b0'), smooth(1.05, 1.2, s)), tail=(.17, .16, .06), dorsal=(.22, .95, .12), anal=(.50, .95, .12), eye=(.12, .25, .026), iris=(.1, .08, .06), bend=b) for b in (.03, -.04)]
-    def idol(s, v): c = lerp(base(s, '#f4efdc'), srgb('#ffd640'), smooth(.45, .62, s)); return bars(c, s, v, [(.22, .085, '#0d0d10', .03), (.76, .085, '#0d0d10', .03), (.035, .015, '#e88a20', 0), (.885, .02, '#ffd640', 0)])
+    def btf(s, v): c = cs(lerp(base(s, '#efe8d2'), srgb('#f6b414'), smooth(.38, .74, s + .16 * v)), v, .72, .05); d = np.abs(((s * 8 + v * 1.7) % 1) - .5); c = lerp(c, srgb('#55503f'), smooth(.17, .08, d) * smooth(.70, .5, s) * smooth(.18, .26, s) * .75); return bars(c, s, v, [(.12, .032, '#14120e', .02), (.955, .014, '#14120e', 0)])
+    F['butterfly'] = [fish(**deep, col=btf, fin=lambda s, v: lerp(base(s, '#ffcf30'), srgb('#fff0b0'), smooth(1.05, 1.2, s)), tail=(.17, .16, .06), ns=150, na=96, dorsal=(.22, .95, .12), anal=(.50, .95, .12), eye=(.12, .25, .034), iris=(.1, .08, .06), bend=b) for b in (.03, -.04)]
+    def idol(s, v): c = cs(lerp(base(s, '#efe9d4'), srgb('#f5c92e'), smooth(.45, .62, s)), v, .75, .05); return bars(c, s, v, [(.22, .085, '#0d0d10', .03), (.76, .085, '#0d0d10', .03), (.035, .015, '#e88a20', 0), (.885, .02, '#ffd640', 0)])
     F['idol'] = [fish(**deep, col=idol, fin=lambda s, v: lerp(bars(base(s, '#f6e9b0'), s, 0 * s, [(.76, .10, '#0d0d10', 0)]), srgb('#0d0d10'), smooth(.98, 1.04, s)), tail=(.14, .15, .12), dorsal=(.28, .95, .16), anal=(.45, .95, .18), spike=.75, iris=(.3, .15, .05), bend=.02)]
     def clown(s, v): return bars(cs(base(s, '#ff6a10'), v, .75, .1), s, v, [(.24, .060, '#0c0a0a', .02), (.24, .045, '#fbfbff', .02), (.56, .080, '#0c0a0a', -.03), (.56, .065, '#fbfbff', -.03), (.93, .045, '#0c0a0a', 0), (.93, .032, '#fbfbff', 0)])
     F['clown'] = [fish(**{**oval, 'wid': [(0, .02), (.06, .06), (.2, .11), (.4, .12), (.7, .08), (.9, .04), (1, .02)]}, col=clown, fin=lambda s, v: lerp(base(s, '#ff7a18'), srgb('#0c0a0a'), smooth(1.2, 1.25, s) + 0 * v), tail=(.19, .14, -.12), iris=(.8, .35, .08), bend=b, pect=.2) for b in (.06, -.05)]
-    def parrot(s, v): c = lerp(base(s, '#1fa79a'), srgb('#e07a9a'), np.clip(noise3(stk([s * 9, v * 2, 0 * s], -1), 1.6, 3) * 1.2, 0, .8)); return lerp(c, srgb('#f0a060'), smooth(.12, .05, np.abs(v + .1)) * smooth(.25, .1, s))
-    F['parrot'] = [fish(**{**oval, 'wid': [(0, .03), (.06, .065), (.2, .105), (.4, .115), (.7, .075), (.9, .04), (1, .02)]}, col=parrot, fin=lambda s, v: lerp(base(s, '#1f9ac0'), srgb('#e58ab0'), np.abs(np.sin(s * 40)) * .5), tail=(.22, .17, .15), eye=(.13, .42, .020), iris=(.9, .6, .2), bend=.05)]
+    def parrot(s, v): c = cs(lerp(lerp(base(s, '#23a08c'), srgb('#d98a8a'), smooth(-.05, -.75, v) * .75), srgb('#2a78b8'), np.clip(.35 + noise3(stk([s * 30, v * 9, 0 * s], -1), 1.0, 3) * .7, 0, .6)), v, .6, .1); return lerp(c, srgb('#f0a060'), smooth(.12, .05, np.abs(v + .1)) * smooth(.25, .1, s))
+    F['parrot'] = [fish(**{**oval, 'wid': [(0, .03), (.06, .065), (.2, .105), (.4, .115), (.7, .075), (.9, .04), (1, .02)]}, col=parrot, fin=lambda s, v: lerp(base(s, '#1f9ac0'), srgb('#e58ab0'), np.abs(np.sin(s * 40)) * .5), tail=(.22, .17, .15), eye=(.13, .42, .024), iris=(.9, .6, .2), bend=.05)]
     return F
 
 
@@ -535,7 +535,7 @@ def build_turtle(x, y, z, size, M):
         o = n.new('TexCoord').outputs['Object']; o = n.v('ADD', o, n.v('SCALE', n.new('TexNoise', Vector=o, Scale=9.0).outputs[1], scale=.03)); e = n.vor(o, 21, 'DISTANCE_TO_EDGE').outputs['Distance']; c = n.new('SeparateColor', Color=n.vor(o, 21).outputs['Color']).outputs[0]; t = n.attr('tip').outputs['Factor']
         plate = n.mix(c, '#2e2517', '#5b4626'); return n.mix(n.rng(t, .30, .62), n.mix(n.rng(n.noise(o, 12), .4, .7), '#e0d0a0', '#b59c6a'), n.mix(n.rng(e, .035, .10), '#dccb98', plate))
     def skin_b(n): o = n.new('TexCoord').outputs['Object']; return n.m('ADD', n.rng(n.vor(o, 21, 'DISTANCE_TO_EDGE').outputs['Distance'], 0, .12), n.m('MULTIPLY', n.noise(o, 70), .5)), .5, .012
-    me = turtle().mesh('turtle', [sea('shell', ci, .52, shell_b, spec=.4, caust=1.2), sea('skin', skin, .55, skin_b, sss=.1, caust=1.0), sea('teye', ci, .04, spec=.9, coat=1, caust=0)])
+    me = turtle().mesh('turtle', [sea('shell', ci, .52, shell_b, spec=.4, caust=1.2), sea('skin', skin, .55, skin_b, caust=1.0), sea('teye', ci, .04, spec=.9, coat=1, caust=0)])
     put(me, 0, M=Matrix.Translation(at(x, y, z)) @ M @ Matrix.Scale(size, 4))
 
 
@@ -543,38 +543,39 @@ def build_turtle(x, y, z, size, M):
 def jelly(seed=3):
     r = np.random.default_rng(seed); g = Geo(); na = 256; ph = np.arange(na) * 2 * math.pi / na; t = np.linspace(0, 1, 64); R = curve([(0, .002), (.25, .24), (.5, .43), (.72, .55), (.88, .60), (1, .565)], t)[:, None]; Y = curve([(0, .40), (.25, .372), (.5, .27), (.72, .12), (.88, -.02), (1, -.10)], t)[:, None]
     lob = smooth(.70, 1, t)[:, None]; wob = 1 + .035 * np.sin(3 * ph + 1) * t[:, None]; rr = R * wob * (1 - .035 * lob * np.abs(np.sin(ph * 16)) ** .5); yy = Y - .045 * lob * np.abs(np.sin(ph * 16)) + .012 * np.sin(2 * ph) * t[:, None]
-    st = np.abs(np.sin(ph * 8)); V_ = stk([smooth(.93 - .45 * k, 1.0, st) for k in t]); C = lerp(np.ones((64, na, 3)) * srgb('#f5b04a'), srgb('#c2470f'), V_ * smooth(.12, .35, t)[:, None] * .95); C = lerp(C, srgb('#ffe2b0'), smooth(.2, 0, t)[:, None] * .6 * np.ones(na))
+    st = np.abs(np.sin(ph * 8)); V_ = stk([smooth(.93 - .45 * k, 1.0, st) for k in t]); C = lerp(np.ones((64, na, 3)) * srgb('#f2a426'), srgb('#a83c08'), V_ * smooth(.12, .35, t)[:, None] * .95); C = lerp(C, srgb('#ffd98a'), smooth(.2, 0, t)[:, None] * .6 * np.ones(na))
     g.grid(stk([rr * np.cos(ph), yy, rr * np.sin(ph)], -1), (V_ * .5 + .3 * lob), C, True, 0)
     g.grid(stk([rr * .90 * np.cos(ph), yy * .86 - .03, rr * .90 * np.sin(ph)], -1)[:58], .35, C[:58] * .8, True, 0)
     flow = lambda y, p: stk([.16 * np.sin(y * 1.15 + .4 + p * .25) * (-y) ** .8, y, .12 * np.sin(y * 1.4 + 1 + p * .4) * (-y) ** .8], -1)
     for k in range(4):                                                            # braccia orali: nastri increspati
         a0 = k * math.pi / 2 + .4
-        for lay in range(2):
-            u = np.linspace(0, 1, 300)[:, None]; s = np.linspace(-1, 1, 17); L = 2.1 * r.uniform(.65, 1.05); y = .14 - u * L; w = .20 * smooth(-.05, .10, u) * (1 - u) ** .7 + .010; c = flow(np.minimum(y[:, 0], 0), k + lay * .5) + stk([.10 * np.cos(a0) * (1 - .6 * u[:, 0]), 0 * u[:, 0], .10 * np.sin(a0) * (1 - .6 * u[:, 0])], -1); c[:, 1] = y[:, 0]
-            tw = a0 + lay * 1.5 + u * 5 * (1 if k % 2 else -1); ruf = np.abs(s) ** 1.5 * (.085 * np.sin(u * 78 + 2 * s + k + 3 * np.sin(u * 9 + k)) + .050 * np.sin(u * 149 + k * 2 + lay)) * (1 - .6 * u) * smooth(0, .1, u); dx = s * w * (1 + .25 * np.sin(u * 60 + k))
-            V = stk([c[:, 0:1] + dx * np.cos(tw) - ruf * np.sin(tw), c[:, 1:2] + .03 * np.abs(s) * np.cos(u * 120 + k), c[:, 2:3] + dx * np.sin(tw) + ruf * np.cos(tw)], -1); g.grid(V, .5 + .4 * np.abs(s) * np.ones((300, 1)), lerp(np.ones((300, 17, 3)) * srgb('#f7c890'), srgb('#fff2dc'), np.abs(s) * np.ones((300, 1))), False, 1)
+        for lay in range(3):
+            u = np.linspace(0, 1, 460)[:, None]; s = np.linspace(-1, 1, 17); L = 2.1 * r.uniform(.65, 1.05); y = .14 - u * L; w = (.17 - .03 * lay) * smooth(-.05, .10, u) * (1 - u) ** .6 + .012; c = flow(np.minimum(y[:, 0], 0), k + lay * .5) + stk([.10 * np.cos(a0) * (1 - .6 * u[:, 0]), 0 * u[:, 0], .10 * np.sin(a0) * (1 - .6 * u[:, 0])], -1); c[:, 1] = y[:, 0]
+            tw = a0 + lay * 1.5 + u * 5 * (1 if k % 2 else -1); ruf = np.abs(s) ** 1.5 * (.062 * np.sin(u * 34 + 1.2 * s + k * 1.7 + lay * 2 + 3 * np.sin(u * 7 + k)) + .022 * np.sin(u * 79 + 2 * s + k * 2 + lay)) * (1 - .6 * u) * smooth(0, .1, u); dx = s * w * (1 + .22 * np.sin(u * 27 + k + lay))
+            V = stk([c[:, 0:1] + dx * np.cos(tw) - ruf * np.sin(tw), c[:, 1:2] + .02 * np.abs(s) * np.cos(u * 41 + k), c[:, 2:3] + dx * np.sin(tw) + ruf * np.cos(tw)], -1); g.grid(V, .5 + .4 * np.abs(s) * np.ones((460, 1)), lerp(np.ones((460, 17, 3)) * srgb('#f0b468'), srgb('#ffeccb'), np.abs(s) * np.ones((460, 1))), False, 1)
     for k in range(24):                                                           # tentacoli
         a = (k + .5) * 2 * math.pi / 24; L = r.uniform(1.3, 2.9); y = np.linspace(-.09, -.09 - L, 90); tt = np.linspace(0, 1, 90); p = flow(np.minimum(y, 0), a * .4); q = .575 * (1 - .75 * tt + .25 * tt ** 2); f1, f2, p1, p2 = r.uniform(2, 4), r.uniform(6, 11), *r.uniform(0, 6, 2)
         w1 = (.13 * np.sin(y * f1 + p1) + .045 * np.sin(y * f2 + p2)) * tt ** .8; w2 = (.13 * np.cos(y * f1 + p2) + .04 * np.sin(y * f2 + p1)) * tt ** .8
-        g.tube(stk([p[:, 0] + q * math.cos(a) + w1, y, p[:, 2] + q * math.sin(a) + w2], -1), np.linspace(.0085, .0032, 90), 5, (.8, .8), col=tuple(srgb('#d0601c')), mat=2)
+        g.tube(stk([p[:, 0] + q * math.cos(a) + w1, y, p[:, 2] + q * math.sin(a) + w2], -1), np.linspace(.0070, .0026, 90), 5, (.8, .8), col=tuple(srgb('#d2741e')), mat=2)
     return g
 
 
 def build_jelly(x, y, z, size, M):
     ci = lambda n: n.attr('Col').outputs['Color']; edge = lambda n: n.new('LayerWeight', Blend=.35).outputs['Facing']
     glow = lambda k: (lambda n: (ci(n), k))
-    bell = sea('bell', ci, .18, lambda n: (n.noise(n.new('TexCoord').outputs['Object'], 26, 4), .12, .01), spec=.5, trans=.55, coat=.3, caust=.5, emit=glow(.34), alpha=lambda n: n.m('ADD', n.m('MULTIPLY', n.m('POWER', edge(n), 1.6), .55), n.m('ADD', .60, n.m('MULTIPLY', n.attr('tip').outputs['Factor'], .5)), clamp=True))
-    arms = sea('arms', ci, .35, trans=.5, caust=.4, emit=glow(.36), alpha=lambda n: n.m('ADD', .52, n.m('MULTIPLY', edge(n), .6), clamp=True)); tent = sea('tent', ci, .4, trans=.3, caust=0, emit=glow(.40))
+    bell = sea('bell', ci, .34, lambda n: (n.noise(n.new('TexCoord').outputs['Object'], 26, 4), .12, .01), spec=.22, trans=.55, caust=0, emit=glow(.42), alpha=lambda n: n.m('ADD', n.m('MULTIPLY', n.m('POWER', edge(n), 1.6), .55), n.m('ADD', .55, n.m('MULTIPLY', n.attr('tip').outputs['Factor'], .5)), clamp=True))
+    arms = sea('arms', ci, .5, spec=.15, trans=.5, caust=0, emit=glow(.34), alpha=lambda n: n.m('MULTIPLY', n.m('ADD', .26, n.m('MULTIPLY', edge(n), .75), clamp=True), n.rng(n.m('SUBTRACT', n.m('MULTIPLY', n.noise(n.new('TexCoord').outputs['Object'], 24, 3), 1.5), n.attr('tip').outputs['Factor']), -.20, .02))); tent = sea('tent', ci, .4, trans=.3, caust=0, emit=glow(.36), alpha=lambda n: .62)
     put(jelly().mesh('jelly', [bell, arms, tent]), 0, M=Matrix.Translation(at(x, y, z)) @ M @ Matrix.Scale(size, 4))
 
 
 # ---------------------------------------------------------------- particelle sospese e bolle
 def build_snow():
     r = np.random.default_rng(9); g = Geo(); k = 0
-    while k < 1500:
-        z = r.uniform(-5, 7.5); x, y = r.uniform(80, 920), r.uniform(80, 900)
+    while k < 2100:                                                               # le ultime 600: polvere di plancton attorno al portale
+        z = r.uniform(-5, 7.5); x, y = r.uniform(80, 920), r.uniform(80, 900); fine = k >= 1500
+        if fine: z = r.uniform(-1, 1.4); q, w = 115 * r.random() ** .7, r.uniform(0, 6.283); x, y = 600 + q * math.cos(w), 380 + q * math.sin(w)
         if math.hypot(x - 500, y - 500) > 440: continue
-        near = max(0, z - 1.5) / 6; s = (.0045 + .012 * r.random() ** 4 + .036 * near ** 1.5 * r.random()) * (D - z) / D; c = at(x, y, z); a = r.uniform(.10, .75) * (1 - .82 * near); u = np.linspace(-1, 1, 3); e, w = 1 + r.normal(0, .25), r.uniform(0, 3)
+        near = max(0, z - 1.5) / 6; s = (.0045 + .012 * r.random() ** 4 + .036 * near ** 1.5 * r.random()) * (.55 if fine else 1) * (D - z) / D; c = at(x, y, z); a = r.uniform(.10, .75) * (1 - .82 * near); u = np.linspace(-1, 1, 3); e, w = 1 + r.normal(0, .25), r.uniform(0, 3)
         V = np.stack(np.meshgrid(u, u), -1); P3 = stk([c[0] + s * (V[..., 0] * math.cos(w) - V[..., 1] * e * math.sin(w)), c[1] + s * (V[..., 0] * math.sin(w) + V[..., 1] * e * math.cos(w)), np.full((3, 3), z)], -1)
         g.V.append(P3.reshape(-1, 3)); i = np.arange(9).reshape(3, 3) + g.n; g.F.append(stk([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)); g.n += 9; g.M.append(np.zeros(4)); g.T.append(np.full(9, a)); g.C.append(np.c_[(V.reshape(-1, 2) + 1) / 2, np.zeros(9)]); k += 1
     m = bpy.data.materials.new('snow'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); n = N(nt); uv = n.v('SUBTRACT', n.attr('Col').outputs['Vector'], (.5, .5, 0)); f = n.m('MULTIPLY', n.rng(n.v('LENGTH', uv), .5, .12), n.attr('tip').outputs['Factor'])
@@ -589,7 +590,7 @@ def build_snow():
 
 
 def build():
-    s = zl.reset(12); c = s.cycles; c.max_bounces = 4; c.diffuse_bounces = 1; c.glossy_bounces = 1; c.transmission_bounces = 2; c.transparent_max_bounces = 24; c.adaptive_threshold = .04
+    s = zl.reset(12); c = s.cycles; c.max_bounces = 4; c.diffuse_bounces = 0; c.glossy_bounces = 1; c.transmission_bounces = 2; c.transparent_max_bounces = 24; c.adaptive_threshold = .04
     s.view_settings.look = 'None'; s.view_settings.view_transform = 'Khronos PBR Neutral'
     IM['water'] = to_image('water', water_image()); IM['caustic'] = to_image('caustic', caustic_image())
     zl.camera(D)
@@ -598,8 +599,8 @@ def build():
     bpy.ops.mesh.primitive_plane_add(size=10 * (D + 40) / D, location=(0, 0, -40)); bpy.context.object.data.materials.append(m)
     # luce: ambiente blu dall'alto, sole filtrato, flash caldo del subacqueo vicino alla camera
     nt = s.world.node_tree; n = N(nt); g = n.new('SeparateXYZ', Vector=n.new('TexCoord').outputs['Generated']).outputs[1]; bg = nt.nodes.get('Background') or nt.nodes.new('ShaderNodeBackground')
-    nt.links.new(n.mix(n.rng(g, -.5, .9), '#134a72', '#9fe0f5'), bg.inputs[0]); bg.inputs[1].default_value = .80
-    zl.sun(SUN, 4.2, 5, (1.0, .97, .86)); a = zl.area((-4, 2.5, 9), (0, -2.2, 0), 2.0, 1500, (1, .90, .76)); a.visible_camera = False
+    nt.links.new(n.mix(n.rng(g, -.5, .9), '#134a72', '#9fe0f5'), bg.inputs[0]); bg.inputs[1].default_value = 1.05
+    zl.sun(SUN, 4.2, 5, (1.0, .97, .86)); a = zl.area((-4, 2.5, 9), (0, -2.2, 0), 2.0, 1900, (1, .88, .74)); a.visible_camera = False
     build_ground(); build_reef(); add = build_fish()
     ax, az = -.05, .15; ay = gy(ax, az) + .75                                      # pesci pagliaccio nel loro anemone
     for dx, dy, dz, q, yaw, pit in ((-.16, .16, .34, .33, 205, 10), (.24, .10, .40, .27, 18, 14), (.02, .34, .10, .24, 170, -8)): add('clown', 0, 0, 0, q, yaw, pit, Vector((ax + dx, ay + dy, az + dz)))
@@ -608,4 +609,4 @@ def build():
 
 
 if __name__ == '__main__':
-    zl.main(12, build, details=[(600, 380, 240)])
+    zl.main(12, build, details=[(600, 380, 240)], spp=(24, 64, 48))

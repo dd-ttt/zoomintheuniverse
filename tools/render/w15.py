@@ -3,7 +3,7 @@ import bpy, math
 import numpy as np
 import zl
 from zl import P, lin
-from w7 import G, mesh, grid, ico, noise3, fbm, inst, scatter, tube, join
+from w7 import G, mesh, grid, ico, noise3, fbm, quiet, inst, scatter, tube, join
 D = 14.                                   # distanza della camera
 WC = np.array(P(520, 500, 0.))            # centro del globulo bianco
 
@@ -14,7 +14,7 @@ def bg(g):
     c = g.n('CombineXYZ'); g.put(c.inputs[0], x); g.put(c.inputs[1], y); v = c.outputs[0]
     r = g.vec('LENGTH', g.vec('SUBTRACT', v, (-.9, 1.0, 0)))
     n = g.noise(v, .55, 2.)
-    col = g.mix(g.rng(g.math('ADD', r, g.math('MULTIPLY', n, 1.2)), .5, 5.2), '#8e2220', '#54191c')
+    col = g.mix(g.rng(g.math('ADD', r, g.math('MULTIPLY', n, 1.2)), .5, 5.2), '#8e2220', '#4c171a')
     return col, g.vec('LENGTH', v)
 
 
@@ -42,7 +42,7 @@ def rbc_mat():
     ox = g.sep(o); rad = g.math('SQRT', g.math('ADD', g.math('MULTIPLY', ox[0], ox[0]), g.math('MULTIPLY', ox[1], ox[1])))
     c = g.mix(r, '#8e0c10', '#b8181a'); c = g.mix(g.rng(rad, .15, .62), g.mix(.45, c, '#d8483a'), c)
     c = g.mix(g.math('MULTIPLY', g.noise(o, 5, 5), .35), c, '#5a0508'); g.put(b.inputs['Base Color'], c)
-    h = g.math('ADD', g.noise(o, 7, 6, .62), g.math('MULTIPLY', g.vor(o, 26), .22)); g.put(b.inputs['Normal'], g.bump(h, .42, .06))
+    h = g.math('ADD', g.noise(o, 7, 6, .62), g.math('MULTIPLY', g.vor(o, 26), .22)); g.put(b.inputs['Normal'], g.bump(h, .30, .06))
     g.put(b.inputs['Roughness'], g.rng(g.noise(o, 12), .3, .7, .3, .5)); b.inputs['Coat Roughness'].default_value = .25
     rim = g.math('POWER', g.facing(), 3.2); g.put(b.inputs['Emission Color'], '#ff4a38'); g.put(b.inputs['Emission Strength'], g.math('MULTIPLY', rim, .33))
     next(n for n in g.N if n.type == 'BSDF_PRINCIPLED').subsurface_method = 'BURLEY'; haze(g, b.outputs[0]); return m
@@ -60,7 +60,7 @@ def white_cell(rng):
     b.inputs['Emission Color'].default_value = lin('#d8b0e0'); g.put(b.inputs['Emission Strength'], g.math('MULTIPLY', g.math('POWER', g.facing(), 2.5), .35))
     a = g.math('ADD', g.rng(fr, .84, .22, .05, .97), g.math('MULTIPLY', g.rng(hh, .15, .85), g.rng(fr, .97, .72, .07, .5)), clamp=True)
     a = g.math('MULTIPLY', a, g.rng(g.n('LightPath').outputs['Is Shadow Ray'], 0, 1, 1, .3))                 # la membrana fa poca ombra
-    tl = g.n('BsdfTranslucent'); g.put(tl.inputs[0], '#f0c8dc'); haze(g, g.mixs(a, g.clear(), g.mixs(.3, b.outputs[0], tl.outputs[0]))); o = mesh('wbc', skin, F, m, {'h': h, 'front': front}); o.location = WC
+    tl = g.n('BsdfTranslucent'); g.put(tl.inputs[0], '#f0c8dc'); haze(g, g.mixs(a, g.clear(), g.mixs(.3, b.outputs[0], tl.outputs[0]))); o = mesh('wbc', skin, F, m, {'h': h, 'front': front}); o.location = WC; md = o.modifiers.new('s', 'SMOOTH'); md.iterations = 4; md.factor = .5
     # citoplasma: coppa interna
     q = V[:, 2] < .35; idx = np.cumsum(q) - 1; f = F[q[F].all(1)]
     m, b = zl.material('cyto', '#a98ab8', rough=.6, emit='#b48ac8', emit_strength=.22); g = G(m)
@@ -73,9 +73,9 @@ def white_cell(rng):
     v, f = join(p); o = mesh('nuc', v, f); o.location = WC
     md = o.modifiers.new('r', 'REMESH'); md.mode = 'VOXEL'; md.voxel_size = .022; md.use_smooth_shade = True; md = o.modifiers.new('s', 'SMOOTH'); md.iterations = 14; md.factor = .6
     tx = bpy.data.textures.new('c', 'CLOUDS'); tx.noise_scale = .16; md = o.modifiers.new('d', 'DISPLACE'); md.texture = tx; md.strength = .075
-    m, b = zl.material('nuc', '#3a1a66', rough=.45, sss=.5, sss_radius=(.7, .3, 1), sss_scale=.08, coat=.1); g = G(m); o_ = g.pos()
+    m, b = zl.material('nuc', '#3a1a66', rough=.6, sss=.5, sss_radius=(.7, .3, 1), sss_scale=.08, coat=.1); g = G(m); o_ = g.pos()
     dc = g.vec('LENGTH', g.vec('MULTIPLY', g.vec('SUBTRACT', o_, tuple(WC)), (1, 1, 0))); n = g.noise(o_, 5.5, 6, .62, .6); n2 = g.noise(o_, 24, 4, .6)
-    c = g.mix(g.rng(n, .35, .68), '#3a1c70', '#8250c0'); c = g.mix(g.rng(dc, .55, .2), c, g.mix(g.rng(n, .3, .7), '#1c1240', '#3a2670')); g.put(b.inputs['Base Color'], c)
+    c = g.mix(g.rng(n, .35, .68), '#3a1c70', '#8250c0'); c = g.mix(g.rng(dc, .55, .2), c, g.mix(g.rng(n, .3, .7), '#1e1150', '#3c2488')); g.put(b.inputs['Base Color'], c)
     g.put(b.inputs['Normal'], g.bump(g.math('ADD', n, g.math('MULTIPLY', n2, .5)), .6, .05)); g.put(b.inputs['Emission Color'], '#7a48c8'); g.put(b.inputs['Emission Strength'], g.math('MULTIPLY', g.math('POWER', g.facing(), 2.), .5)); g.out(b.outputs[0]); o.data.materials.append(m)
     # granuli nel citoplasma
     v, f = ico(2); m, b = zl.material('gran', '#c890c8', rough=.35, sss=.4, sss_scale=.02); g = G(m); g.put(b.inputs['Base Color'], g.mix(g.rand(), '#8a4a9c', '#f0c8dc')); g.out(b.outputs[0])
@@ -84,7 +84,7 @@ def white_cell(rng):
 
 
 def build():
-    s = zl.reset(15); c = s.cycles; c.max_bounces = 5; c.diffuse_bounces = c.glossy_bounces = c.transmission_bounces = 2; s.view_settings.exposure = .3; s.view_settings.view_transform = 'AgX'; s.view_settings.look = 'AgX - Medium High Contrast'; rng = np.random.default_rng(15)
+    s = zl.reset(15); c = s.cycles; c.max_bounces = 5; c.diffuse_bounces = c.glossy_bounces = c.transmission_bounces = 2; s.view_settings.exposure = .42; s.view_settings.view_transform = 'AgX'; s.view_settings.look = 'AgX - Medium High Contrast'; rng = np.random.default_rng(15)
     s.cycles.transparent_max_bounces = 12; zl.world_color('#7a1a1c', .55)
     cam = zl.camera(D); c = cam.data; c.dof.use_dof = True; c.dof.focus_distance = D - .55
     d = c.dof.driver_add('aperture_fstop').driver; v = d.variables.new(); v.name = 'l'; v.targets[0].id_type = 'CAMERA'; v.targets[0].id = c; v.targets[0].data_path = 'lens'; d.expression = 'l/1000/(2*.085)'
@@ -107,20 +107,20 @@ def build():
     print('[zl] globuli', len(pts)); white_cell(rng)
     # piastrine
     m, b = zl.material('plt', '#d9b48c', rough=.45, emit='#c06a70', emit_strength=.12); g = G(m); o = g.obj()
-    g.put(b.inputs['Base Color'], g.mix(g.noise(o, 4), '#9a6c8c', '#e2bcb4')); g.put(b.inputs['Normal'], g.bump(g.noise(o, 9, 4), .5, .1)); haze(g, b.outputs[0])
+    g.put(b.inputs['Base Color'], g.mix(g.noise(o, 4), '#8c5878', '#d8a4a0')); g.put(b.inputs['Normal'], g.bump(g.noise(o, 9, 4), .5, .1)); haze(g, b.outputs[0])
     for i in range(30):
         if i < 6:
-            v, f = ico(4); v = v * np.array([1, .85, .3]); n = noise3(v * 1.6 + 7 * i, 5); sp = (i % 3 == 0) * np.clip(noise3(v * np.array([2, 2, 1.2]) + 5 * i, 6) - .1, 0, 1) ** 1.3; proto = [mesh(f'plt{i}', v * (1 + .3 * n + 1.1 * sp)[:, None], f, m, link=False)] + (proto if i else [])
+            v, f = ico(4); v = v * np.array([1, .88, .46]); n = noise3(v * 1.6 + 7 * i, 5); sp = (i % 3 == 0) * np.clip(noise3(v * np.array([2, 2, 1.2]) + 5 * i, 6) - .1, 0, 1) ** 1.3; proto = [mesh(f'plt{i}', v * (1 + .24 * n + .9 * sp)[:, None], f, m, link=False)] + (proto if i else [])
         for _ in range(60):
             z = rng.uniform(-7, 2); k = (D - z) / D; a, r = rng.uniform(0, 6.28), 4.3 * math.sqrt(rng.uniform()); X = np.array([r * math.cos(a) * k, r * math.sin(a) * k, z])
             if min(np.linalg.norm(X - q) for q in pts) > .85 and np.hypot(*(X / k - WC)[:2]) > 1.5: break
         else: continue
-        inst(proto[rng.integers(len(proto))], X, rng.uniform(0, 6, 3), rng.uniform(.15, .22))
+        inst(proto[rng.integers(len(proto))], X, rng.uniform(0, 6, 3), rng.uniform(.13, .19))
     # polvere di proteine in sospensione
     v, f = ico(1); m, b = zl.material('dust', '#e88a70', rough=.5, emit='#e0604a', emit_strength=.25); g = G(m); haze(g, b.outputs[0], -2, -12)
     z = rng.uniform(-9, 3, 1400); a, r = rng.uniform(0, 6.28, 1400), 4.5 * np.sqrt(rng.uniform(size=1400)); k = (D - z) / D; X = np.stack([r * np.cos(a) * k, r * np.sin(a) * k, z], 1); X = X[np.linalg.norm(X - WC, axis=1) > 1.4]
     X = X[~((X[:, 2] > 0) & (np.hypot(X[:, 0] - WC[0], X[:, 1] - WC[1]) < 1.5))]; scatter(mesh('dust', v, f, m), X, rng.uniform(.006, .022, len(X)))
-    zl.area((-7, 7.5, 9), (0, 0, -1), 5, 1500, (1, .93, .88)); zl.area((8, -7, -5), (0, 0, -2), 6, 900, (1, .35, .25)); zl.area((-3, 9, -7), (0, 0, -3), 5, 700, (1, .5, .4))
+    quiet(); zl.area((-7, 7.5, 9), (0, 0, -1), 5, 1500, (1, .93, .88)); zl.area((8, -7, -5), (0, 0, -2), 6, 900, (1, .35, .25)); zl.area((-3, 9, -7), (0, 0, -3), 5, 700, (1, .5, .4))
 
 
 def post(a, x, y, w): return zl.bloom(a, w, .10, .7)

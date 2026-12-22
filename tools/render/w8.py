@@ -196,7 +196,7 @@ def build():
     bpy.ops.mesh.primitive_plane_add(size=80, location=(0, 0, -24)); o = bpy.context.object; m = bpy.data.materials.new('fondo'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
     e, _ = haze(nt); out = nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(e.outputs[0], out.inputs[0]); o.data.materials.append(m)
     # --- luci
-    zl.area((-7, 7, 8), (0, 0, 0), 4, 1850, (1, .93, .84))
+    zl.area((-7, 7, 8), (0, 0, 0), 4, 1850, (1, .93, .84)).data.shape = 'DISK'
     zl.area((8, -3, -1), (0, 0, 0), 5, 900, (.45, .35, 1))
     zl.area((-7, -5, -4), (0, 0, -1), 5, 700, (1, .35, .7))
     cam = zl.camera(D); cam.data.dof.use_dof = True; cam.data.dof.focus_distance = D - 1.0; 

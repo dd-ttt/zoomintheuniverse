@@ -4,7 +4,7 @@ import bpy, math
 import numpy as np
 import zl
 from zl import P, lin
-from w7 import G, mesh, grid, ico, noise3, fbm, inst, scatter, tube, join, lathe
+from w7 import G, mesh, grid, ico, noise3, fbm, quiet, inst, scatter, tube, join, lathe
 D = 20.; LD = tuple(np.array([-.55, .6, .58]) / np.linalg.norm([-.55, .6, .58])); HV = np.array(LD) + np.array([0, 0, 1]); HV = tuple(HV / np.linalg.norm(HV))
 C0 = np.array(P(480, 520, 0))                              # alga verde
 SIL = '#a9dcf4'; GOLD = '#c98a22'
@@ -13,6 +13,10 @@ SIL = '#a9dcf4'; GOLD = '#c98a22'
 # ---------------------------------------------------------------- materiali
 def lit(g, lo=.45, hi=1.25):
     n = g.n('NewGeometry').outputs['Normal']; return g.rng(g.vec('DOT_PRODUCT', n, LD), -.6, .9, lo, hi)
+
+
+def far(g):
+    return g.rng(g.sep(g.pos())[2], -6., -.8, .16, 1.)
 
 
 def spec(g, p=60.):
@@ -28,19 +32,19 @@ def glass(name, col=SIL, core=.012, edge=.8, p=2.6, tint=.985, shine=.7, ir=.3, 
     """Involucro trasparente: quasi nero di fronte, brillante di taglio."""
     m, _ = zl.material(name); g = G(m); k = g.math('ADD', core, g.math('MULTIPLY', g.math('POWER', g.facing(), p), edge)); k = g.math('MULTIPLY', k, lit(g))
     if grain: k = g.math('MULTIPLY', k, g.rng(g.noise(g.obj(), grain, 5, .65), .3, .7, .45, 1.5))
-    k = g.math('ADD', k, g.math('MULTIPLY', spec(g, sp), shine)); g.out(g.adds(g.clear((tint, tint, tint, 1)), g.emit(irid(g, col, ir), k))); return m
+    k = g.math('ADD', k, g.math('MULTIPLY', spec(g, sp), shine)); g.out(g.adds(g.clear((tint, tint, tint, 1)), g.emit(irid(g, col, ir), g.math('MULTIPLY', k, far(g))))); return m
 
 
 def line(name, col=SIL, k=.5, ir=.4, a=.8):
     """Dettagli sottili di silice (areole, coste, spine)."""
-    m, _ = zl.material(name); g = G(m); e = g.emit(irid(g, col, ir), g.math('MULTIPLY', g.math('ADD', g.math('MULTIPLY', lit(g, .35, 1.2), k), g.math('MULTIPLY', g.facing(), k * .5)), 1.)); g.out(g.mixs(a, g.clear(), e)); return m
+    m, _ = zl.material(name); g = G(m); e = g.emit(irid(g, col, ir), g.math('MULTIPLY', g.math('ADD', g.math('MULTIPLY', lit(g, .35, 1.2), k), g.math('MULTIPLY', g.facing(), k * .5)), far(g))); g.out(g.mixs(g.math('MULTIPLY', far(g), a), g.clear(), e)); return m
 
 
 def pigment(name, a, b, k=.55, al=.85, scale=9., soft=.8):
     """Cloroplasti, gocce d'olio, organi: corpi densi ma traslucidi, granulosi."""
     m, _ = zl.material(name); g = G(m); o = g.pos(); n = g.math('ADD', g.math('MULTIPLY', g.noise(o, scale, 5, .65), .7), g.math('MULTIPLY', g.noise(o, scale * 6, 3), .3))
     c = g.mix(g.rng(n, .36, .64), a, b); s = g.math('ADD', g.math('MULTIPLY', lit(g, .4, 1.2), k), g.math('MULTIPLY', spec(g, 30.), .25)); f = g.math('POWER', g.math('SUBTRACT', 1., g.facing()), soft)
-    g.out(g.mixs(g.math('MULTIPLY', f, al), g.clear(), g.emit(c, s))); return m
+    g.out(g.mixs(g.math('MULTIPLY', f, al), g.clear(), g.emit(c, g.math('MULTIPLY', s, far(g))))); return m
 
 
 def group(objs, loc, rot=(0, 0, 0), sc=1.):
@@ -79,13 +83,13 @@ def coscinodiscus(rng, M, R=.84):
     h = .16; o = [frustule(R, h, M)]; pts = []
     for j in range(int((R * .93 - .07) / .030)):
         r = .07 + .030 * j; n = int(round(2 * math.pi * r / .0335)); a = (np.arange(n) + .5 * (j % 2)) * 2 * math.pi / n + .02 * math.sin(j); jit = rng.normal(0, .0016, (2, n)); pts.append(np.c_[r * np.cos(a) + jit[0], r * np.sin(a) + jit[1], h * (.64 + .1 * np.clip(r / R / .75, 0, 1)) + 0 * a])
-    pts = np.concatenate(pts); hexa = lathe([(.98, 0), (.86, .22), (.70, .0), (.86, -.22), (.98, 0)], 6); o.append(scatter(mesh('areo', *hexa, M['line'], smooth=False), pts, .0178, np.repeat([[0, 0, 1.]], len(pts), 0), rng))
+    pts = np.concatenate(pts); hexa = lathe([(.98, 0), (.86, .22), (.70, .0), (.86, -.22), (.98, 0)], 6); o.append(scatter(mesh('areo', *hexa, M['areo'], smooth=False), pts, .0178, np.repeat([[0, 0, 1.]], len(pts), 0), rng))
     parts = radial(.955 * R, 1.0 * R, 150, .0035, h * .66, h * .2) + [ring3(R * .945, .006, h * .70), ring3(R * 1.0, .008, h * .22), ring3(R * 1.0, .008, -h * .22), ring3(.055, .006, h * .66, 40)]
     parts += [tube(np.array([[R * math.cos(a), R * math.sin(a), h * .3], [R * 1.055 * math.cos(a), R * 1.055 * math.sin(a), h * .34]]), .004, 5) for a in np.arange(40) * math.pi / 20]; o.append(mesh('rib', *join(parts), M['line']))
     p = []
-    while len(p) < 30:
-        a, r = rng.uniform(0, 6.28), R * .84 * rng.uniform() ** .45; q = np.array([r * math.cos(a), r * math.sin(a), rng.uniform(-.06, .02)])
-        if all(np.linalg.norm((q - w)[:2]) > .135 for w in p): p.append(q)
+    while len(p) < 38:
+        a, r = rng.uniform(0, 6.28), R * .84 * rng.uniform() ** .45; q = np.array([r * math.cos(a), r * math.sin(a), h * rng.uniform(.70, .84)])
+        if all(np.linalg.norm((q - w)[:2]) > .118 for w in p): p.append(q)
     return o + blobs(rng, p, rng.uniform(.055, .085, len(p)), M['gold'])
 
 
@@ -93,7 +97,7 @@ def arachnoidiscus(rng, M, R=.70):
     h = .12; o = [frustule(R, h, M)]; z = h * .72; parts = radial(.16 * R, .96 * R, 26, .0075, z, z, 0, .02) + radial(.52 * R, .96 * R, 26, .005, z, z, .5) + radial(.80 * R, .97 * R, 52, .0035, z, z, .25) + radial(.05 * R, .13 * R, 22, .004, z, z)
     parts += [ring3(R * r, .0032 if i % 3 else .005, z, 128, 6) for i, r in enumerate(np.linspace(.17, .95, 23))] + [ring3(R * .13, .009, z, 48), ring3(R * .97, .011, h * .5), ring3(R, .010, 0)]; o.append(mesh('rib', *join(parts), M['line'])); p = []
     while len(p) < 16:
-        a, r = rng.uniform(0, 6.28), R * .8 * rng.uniform() ** .5; q = np.array([r * math.cos(a), r * math.sin(a), rng.uniform(-.05, .0)])
+        a, r = rng.uniform(0, 6.28), R * .8 * rng.uniform() ** .5; q = np.array([r * math.cos(a), r * math.sin(a), h * rng.uniform(.76, .9)])
         if all(np.linalg.norm((q - w)[:2]) > .15 for w in p): p.append(q)
     return o + blobs(rng, p, rng.uniform(.045, .085, len(p)), M['amber'])
 
@@ -103,7 +107,7 @@ def actinoptychus(rng, M, R=.58):
     X, Y = np.meshgrid(np.arange(-40, 41), np.arange(-46, 47)); x = (X + .5 * (Y % 2)).ravel() * .0265; y = Y.ravel() * .0265 * .866; r = np.hypot(x, y); a = np.arctan2(y, x); k = (r < R * .93) & (r > .12 * R) & (np.abs(np.sin(3 * a)) > .05 / (r / R + .05) * .35)
     p = np.c_[x, y, zf(a)][k]; up = np.sin(3 * a[k]) > 0; hexa = mesh('areo', *lathe([(.95, 0), (.8, .25), (.62, 0)], 6), M['line'], smooth=False); o.append(scatter(hexa, p[up], .0150, np.repeat([[0, 0, 1.]], up.sum(), 0), rng)); hexb = mesh('areo', *lathe([(.95, 0), (.8, .25), (.62, 0)], 6), M['line2'], smooth=False); o.append(scatter(hexb, p[~up], .0150, np.repeat([[0, 0, 1.]], (~up).sum(), 0), rng))
     parts = radial(.12 * R, .95 * R, 6, .008, h * .7, h * .7) + radial(.94 * R, R, 110, .003, h * .6, h * .1) + [ring3(R * .945, .007, h * .66), ring3(R, .009, 0), ring3(.12 * R, .007, h * .7, 40)]; o.append(mesh('rib', *join(parts), M['line']))
-    q = [(rng.uniform(.25, .75) * R * math.cos(b), rng.uniform(.25, .75) * R * math.sin(b), -.02) for b in np.linspace(0, 6, 11)]; return o + blobs(rng, q, rng.uniform(.05, .085, len(q)), M['gold'])
+    q = [(rng.uniform(.25, .75) * R * math.cos(b), rng.uniform(.25, .75) * R * math.sin(b), h * .9) for b in np.linspace(0, 6, 11)]; return o + blobs(rng, q, rng.uniform(.05, .085, len(q)), M['gold'])
 
 
 # ---------------------------------------------------------------- diatomee pennate
@@ -123,7 +127,7 @@ def pennate(rng, M, L=.95, W=.2, kind='navicula', sig=0., dist=.026):
     V, F = ico(5)                                                                         # due cloroplasti a lamina
     for e in (-1, 1):
         for c in ((-.45, .45) if kind != 'pinnularia' else (0,)):
-            l = .36 if kind != 'pinnularia' else .74; ss = np.clip(c + V[:, 0] * l, -.97, .97); p = np.c_[ss * L, ax(ss) + w(ss) * (e * .50 + .36 * V[:, 1]), h * .35 * V[:, 2]]; o.append(mesh('chl', p + .012 * np.stack([noise3(p * 9, 1), noise3(p * 9, 2), noise3(p * 9, 3)], 1), F, M['gold']))
+            l = .36 if kind != 'pinnularia' else .74; ss = np.clip(c + V[:, 0] * l, -.97, .97); p = np.c_[ss * L, ax(ss) + w(ss) * (e * .50 + .36 * V[:, 1]), h * (.80 + .22 * V[:, 2])]; o.append(mesh('chl', p + .012 * np.stack([noise3(p * 9, 1), noise3(p * 9, 2), noise3(p * 9, 3)], 1), F, M['gold']))
     q = np.array([[rng.uniform(-.7, .7) * L, 0, 0] for _ in range(5)]); q[:, 1] = ax(q[:, 0] / L) + rng.normal(0, .02, 5); return o + blobs(rng, q, rng.uniform(.018, .034, 5), M['oil'], 1., n=3)
 
 
@@ -170,9 +174,13 @@ def remeshed(parts, mat, vox=.014, it=8, name='rm'):
     o = mesh(name, *join(parts), mat); md = o.modifiers.new('r', 'REMESH'); md.mode = 'VOXEL'; md.voxel_size = vox; md.use_smooth_shade = True; md = o.modifiers.new('s', 'SMOOTH'); md.iterations = it; md.factor = .6; return o
 
 
+def bead(c, r):
+    V, F = ico(2); return [(V * r_ + c_, F) for c_, r_ in zip(c, r)]
+
+
 def ceratium(rng, M):
-    V, F = ico(5); body = [(V * np.array([.27, .24, .15]), F), (V * np.array([.22, .20, .12]) + np.array([0, .16, 0]), F), (V * np.array([.2, .16, .12]) + np.array([-.05, -.15, 0]), F)]; t = np.linspace(0, 1, 40); cap = lambda r: r * np.sqrt(np.clip(1.0001 - t ** 30, 0, 1))
-    horns = [tube(np.c_[.03 * np.sin(t * 3), .10 + 1.12 * t, 0 * t], cap(.17 * (1 - t) ** 2.4 + .026 - .008 * t), 14), tube(np.c_[.14 + .40 * np.sin(t * 1.75), -.16 - .30 * np.sin(np.clip(t * 2.6, 0, 1.57)) * (1 - t * .3) + .98 * t ** 2.0, .02 * t], cap(.10 * (1 - t) ** 1.5 + .022 - .006 * t), 14), tube(np.c_[-.12 - .47 * np.sin(t * 1.75), -.18 - .36 * np.sin(np.clip(t * 2.6, 0, 1.57)) * (1 - t * .3) + 1.02 * t ** 2.1, -.02 * t], cap(.115 * (1 - t) ** 1.5 + .022 - .006 * t), 14)]
+    V, F = ico(5); body = [(V * np.array([.27, .24, .15]), F), (V * np.array([.22, .20, .12]) + np.array([0, .16, 0]), F), (V * np.array([.2, .16, .12]) + np.array([-.05, -.15, 0]), F)]; t = np.linspace(0, 1, 40); t = np.linspace(0, 1, 90)
+    horns = [*bead(np.c_[.03 * np.sin(t * 3), .10 + 1.12 * t, 0 * t], (.17 * (1 - t) ** 2.4 + .026 - .008 * t)), *bead(np.c_[.14 + .40 * np.sin(t * 1.75), -.16 - .30 * np.sin(np.clip(t * 2.6, 0, 1.57)) * (1 - t * .3) + .98 * t ** 2.0, .02 * t], (.10 * (1 - t) ** 1.5 + .022 - .006 * t)), *bead(np.c_[-.12 - .47 * np.sin(t * 1.75), -.18 - .36 * np.sin(np.clip(t * 2.6, 0, 1.57)) * (1 - t * .3) + 1.02 * t ** 2.1, -.02 * t], (.115 * (1 - t) ** 1.5 + .022 - .006 * t))]
     a = np.arange(80) * 2 * math.pi / 80; o = [remeshed(body + horns, M['theca'])]; g_ = [tube(np.c_[.325 * np.cos(a), .02 + e + .02 * np.sin(a) + .035 * np.cos(a), .175 * np.sin(a)], .010, 6, True) for e in (-.035, .035)]; o.append(mesh('cing', *join(g_), M['line4']))
     fl = np.linspace(0, 1, 80); o.append(mesh('flag', *tube(np.c_[.05 + .22 * fl + .03 * np.sin(fl * 22) * fl, -.15 - 1.0 * fl + .04 * np.cos(fl * 19) * fl, .12 + 0 * fl], .0032, 5), M['faint2'])); q = []
     while len(q) < 46:
@@ -200,7 +208,7 @@ def copepod(rng, M):
         for j in range(3, 90, 4):
             for q in (1, -.6): n = np.array([-(-dy[j]) * 1, -dx[j] * e, 0]) * q; d = np.array([dx[j], e * dy[j], 0]); l = rng.uniform(.08, .17) * (1 if q > 0 else .6); w = np.linspace(0, 1, 8)[:, None]; hair.append(tube(c[j] + n * l * w + d * l * .7 * w ** 2 + np.array([0, 0, rng.normal(0, .04)]) * w, .0024 * (1 - w[:, 0]) + .0008, 4))
         for i in range(5):                                                                 # zampe natatorie, sotto il corpo
-            x0 = .32 - .14 * i; w = np.linspace(0, 1, 14); c = np.c_[x0 - .26 * w, e * (.14 + .19 * np.sin(w * 1.8)), -.16 - .04 * w]; limbs.append(tube(c, .028 * (1 - w) + .006, 8)); hair += [tube(np.array([c[k], c[k] + np.array([-.13 - .03 * rng.uniform(), e * .05, 0])]), .0016, 3) for k in range(6, 14)]
+            x0 = .32 - .14 * i; w = np.linspace(0, 1, 14); c = np.c_[x0 - .26 * w, e * (.12 + .15 * np.sin(w * 1.8)), -.16 - .04 * w]; limbs.append(tube(c, .028 * (1 - w) + .006, 8)); hair += [tube(np.array([c[k], c[k] + np.array([-.13 - .03 * rng.uniform(), e * .05, 0])]), .0016, 3) for k in range(6, 14)]
         c = np.array([.56, 0, .03]) + np.outer(np.linspace(0, 1, 20), [.16, e * .15, 0]) + np.outer(np.sin(np.linspace(0, 3, 20)) * .02, [1, 0, 0]); limbs.append(tube(c, np.linspace(.022, .006, 20), 8))
         V, F = ico(3); q = rng.normal(size=(400, 3)); q /= np.linalg.norm(q, axis=1, keepdims=True); q = q * np.array([.26, .098, .085]) * rng.uniform(.5, 1, (400, 1)); keep = []
         for w in q:
@@ -225,18 +233,20 @@ def alga(rng, M, R=.75):
 
 
 def build():
-    s = zl.reset(13); rng = np.random.default_rng(13); c = s.cycles; c.max_bounces = 2; c.diffuse_bounces = c.glossy_bounces = c.transmission_bounces = 1; c.transparent_max_bounces = 48; s.view_settings.look = 'AgX - Medium High Contrast'
-    zl.world_color('#0b4a48', .35); cam = zl.camera(D); d = cam.data; d.dof.use_dof = True; d.dof.focus_distance = D - .1; f = d.dof.driver_add('aperture_fstop').driver; v = f.variables.new(); v.name = 'l'; v.targets[0].id_type = 'CAMERA'; v.targets[0].id = d; v.targets[0].data_path = 'lens'; f.expression = 'l/1000/(2*.16)'
-    m, _ = zl.material('bg'); g = G(m); r = g.vec('LENGTH', g.vec('SUBTRACT', g.pos(), (-.8, .8, -9))); r = g.math('ADD', r, g.math('MULTIPLY', g.noise(g.pos(), .28, 3), 2.)); g.out(g.emit(g.mix(g.rng(r, .5, 8.), '#0a5560', '#08333c'))); mesh('bg', [(-30, -30, -9), (30, -30, -9), (30, 30, -9), (-30, 30, -9)], [(0, 1, 2, 3)], m)
-    M = dict(glass=glass('glass', edge=1.15, core=.008), glass2=glass('glass2', edge=.9, core=.10, p=1.5), line=line('line', '#b4e4ff', .72), line2=line('line2', '#e8c890', .28, .3), line3=line('line3', '#d4f0ff', .60, .25, .85), line4=line('line4', '#ffdca0', .5, .1), hair=line('hair', '#dcf6ee', .60, .1, .8), faint=line('faint', '#a8dce8', .20, .1, .45), faint2=line('faint2', '#ffe8c0', .30, .1, .6), amberline=line('amberline', '#ffc870', .7, .1),
-             gold=pigment('gold', '#6a3a02', '#f09a10', .85, .95), gold2=pigment('gold2', '#7a3a04', '#f59a1c', .85, .92), amber=pigment('amber', '#5a4a04', '#d8a81c', .7, .92), amber2=pigment('amber2', '#8a2a02', '#ff9a24', .95, .97, 7), oil=pigment('oil', '#ffb84a', '#fff0b8', .55, .7, 3), egg=pigment('egg', '#2a7a80', '#a8f0e0', .75, .92, 5, .6), gut=pigment('gut', '#5a6a10', '#d0a028', .55, .8, 7), eye=pigment('eye', '#c01010', '#ff4a28', 1.1, 1., 8),
+    s = zl.reset(13); rng = np.random.default_rng(13); c = s.cycles; c.max_bounces = 2; c.diffuse_bounces = c.glossy_bounces = c.transmission_bounces = 1; c.transparent_max_bounces = 48; s.view_settings.exposure = .25; s.view_settings.look = 'AgX - Medium High Contrast'
+    zl.world_color('#0b4a48', .35); cam = zl.camera(D); d = cam.data; d.dof.use_dof = True; d.dof.focus_distance = D - .1; f = d.dof.driver_add('aperture_fstop').driver; v = f.variables.new(); v.name = 'l'; v.targets[0].id_type = 'CAMERA'; v.targets[0].id = d; v.targets[0].data_path = 'lens'; f.expression = 'l/1000/(2*.30)'
+    m, _ = zl.material('bg'); g = G(m); r = g.vec('LENGTH', g.vec('SUBTRACT', g.pos(), (-.8, .8, -9))); r = g.math('ADD', r, g.math('MULTIPLY', g.noise(g.pos(), .28, 3), 2.)); g.out(g.emit(g.mix(g.rng(r, .5, 8.), '#08434f', '#0b2f36'))); mesh('bg', [(-30, -30, -9), (30, -30, -9), (30, 30, -9), (-30, 30, -9)], [(0, 1, 2, 3)], m)
+    M = dict(glass=glass('glass', edge=1.15, core=.008), glass2=glass('glass2', edge=.9, core=.10, p=1.5), line=line('line', '#b4e4ff', .72), line2=line('line2', '#e8c890', .28, .3), areo=line('areo', '#9fdcff', .50, .55, .6), line3=line('line3', '#d4f0ff', .60, .25, .85), line4=line('line4', '#ffdca0', .5, .1), hair=line('hair', '#dcf6ee', .60, .1, .8), faint=line('faint', '#a8dce8', .20, .1, .45), faint2=line('faint2', '#ffe8c0', .30, .1, .6), amberline=line('amberline', '#ffc870', .7, .1),
+             gold=pigment('gold', '#6a4602', '#f2b01e', .80, .92), gold2=pigment('gold2', '#7a4804', '#f5aa24', .80, .9), amber=pigment('amber', '#5a4a04', '#d8a81c', .7, .92), amber2=pigment('amber2', '#8a2a02', '#ff9a24', .95, .97, 7), oil=pigment('oil', '#ffb84a', '#fff0b8', .55, .7, 3), egg=pigment('egg', '#2a7a80', '#a8f0e0', .75, .92, 5, .6), gut=pigment('gut', '#5a6a10', '#d0a028', .55, .8, 7), eye=pigment('eye', '#c01010', '#ff4a28', 1.1, 1., 8),
              chitin=glass('chitin', '#cfe6dc', .040, .85, 2.0, .975, .8, .12, 7.), chitin2=glass('chitin2', '#d8ece0', .11, .75, 1.6, .97, .6, .1, 12.), pyr=pigment('pyr', '#a8d060', '#eaffb0', .5, .8), gwall=glass('gwall', '#9cec58', .004, .62, 4.6, .99, .5, .0, 9., 700.), sheath=glass('sheath', '#6ad070', .002, .20, 2.6, 1., .0, .0, 3.), gfaint=line('gfaint', '#c8ff98', .5, .0, .7))
     m, _ = zl.material('theca'); g = G(m); o = g.obj(); e = g.rng(g.vor(o, 5.5, 'DISTANCE_TO_EDGE'), .05, .0); e2 = g.rng(g.vor(o, 30, 'DISTANCE_TO_EDGE'), .12, .0); k = g.math('ADD', .05, g.math('MULTIPLY', g.math('POWER', g.facing(), 1.8), .8)); k = g.math('ADD', k, g.math('ADD', g.math('MULTIPLY', e, .22), g.math('MULTIPLY', e2, .10))); k = g.math('ADD', g.math('MULTIPLY', k, lit(g)), g.math('MULTIPLY', spec(g, 60.), .5)); g.out(g.adds(g.clear('#f0ead8'), g.emit('#f2c67c', k))); M['theca'] = m
     A = math.radians
-    group(coscinodiscus(rng, M), P(248, 262, -.1), (.16, .20, .3)); group(arachnoidiscus(rng, M), P(772, 612, -.1), (-.20, .16, 1.)); group(actinoptychus(rng, M), P(338, 772, -.1), (.18, -.12, .2))
-    group(copepod(rng, M), P(462, 226, .1), (0, .05, A(22)), 1.12); group(radiolarian(rng, M), P(792, 372, 0), (.3, .5, .2), .92); group(ceratium(rng, M), P(190, 455, 0), (.15, .1, A(18)), .98)
-    group(pennate(rng, M, .98, .20), P(690, 198, .1), (.25, .05, A(-27))); group(pennate(rng, M, 1.0, .155, 'gyro', .13), P(212, 640, .0), (.2, -.08, A(38))); group(pennate(rng, M, .60, .135, 'pinnularia', 0, .034), P(700, 800, .0), (.3, .05, A(62)))
-    group(chaetoceros(rng, M), P(540, 745, .1), (.15, .1, A(10)), .9); group(asterionella(rng, M), P(345, 632, -.2), (.3, -.2, .3), .9); group(asterionella(rng, M, 8, .4), P(612, 330, -2.6), (.5, .3, .1), .8); group(pennate(rng, M, .5, .085), P(640, 500, -1.6), (.4, .1, A(80))); group(pennate(rng, M, .45, .075), P(345, 395, -2.2), (.1, .3, A(-50)))
+    group(coscinodiscus(rng, M, .97), P(238, 292, -.2), (.16, .20, .3)); group(arachnoidiscus(rng, M), P(764, 640, -.1), (-.20, .16, 1.), 1.08); group(actinoptychus(rng, M), P(372, 800, -.1), (.18, -.12, .2), .85)
+    group(copepod(rng, M), P(524, 204, .1), (0, .05, A(20)), 1.10); group(radiolarian(rng, M), P(806, 412, 0), (.3, .5, .2), 1.05); group(ceratium(rng, M), P(188, 512, 0), (.15, .1, A(20)), .95)
+    group(pennate(rng, M, .98, .20), P(728, 236, .1), (.25, .05, A(-38)), .92); group(pennate(rng, M, 1.0, .155, 'gyro', .13), P(222, 690, .0), (.2, -.08, A(44)), .9); group(pennate(rng, M, .60, .135, 'pinnularia', 0, .034), P(655, 812, .0), (.3, .05, A(66)))
+    group(chaetoceros(rng, M), P(545, 728, .1), (.15, .1, A(10)), .86); group(asterionella(rng, M), P(352, 650, -.2), (.3, -.2, .3), .8); group(asterionella(rng, M, 8, .4), P(690, 338, -1.6), (.5, .3, .1), .8); group(pennate(rng, M, .45, .075), P(345, 395, -2.2), (.1, .3, A(-50)))
+    for x, y, z, k, a, sc in ((400, 415, -5.2, 'c', 0, 1.1), (610, 540, -4.4, 'p', 70, 1.2), (330, 560, -3.6, 'p', -20, 1.1), (640, 330, -5.6, 'c', 1, .9), (120, 370, -4.6, 'h', 60, .9), (850, 540, -4.8, 'p', 15, 1.), (470, 860, -5., 'c', 2, .8), (430, 110, -4.4, 'p', -8, 1.), (690, 705, -5.6, 'h', -50, .8)):      # sfondo sfocato
+        group({'c': lambda: actinoptychus(rng, M), 'p': lambda: pennate(rng, M, .9, .14), 'h': lambda: chaetoceros(rng, M, 6)}[k](), P(500 + (x - 500) * (D - z) / D, 500 + (y - 500) * (D - z) / D, z), (rng.uniform(-.5, .5), rng.uniform(-.5, .5), A(a)), sc)
     group(alga(rng, M), C0)
     for x, y, z, r in ((622, 432, -.8, .13), (400, 345, -1.4, .10), (642, 640, -.6, .15), (455, 872, -2, .12), (120, 545, -2.5, .13)):       # piccole cellule rotonde
         v, f = ico(5); q = rng.normal(size=(14, 3)); q *= (r * .55 / np.linalg.norm(q, axis=1, keepdims=True)) * rng.uniform(.4, 1, (14, 1)); group([mesh('sph', v * r, f, M['glass'])] + blobs(rng, q, r * .24, pigment('grn', '#3a7a1c', '#a8d848', .5), .8, n=3), P(x, y, z))
@@ -244,10 +254,10 @@ def build():
     n = 1500; z = np.concatenate([rng.uniform(-7, 1.2, n - 26), rng.uniform(3., 6.5, 26)]); k = (D - z) / D; a, r = rng.uniform(0, 2 * math.pi, n), 5.4 * np.sqrt(rng.uniform(size=n)); q = np.c_[r * np.cos(a) * k, r * np.sin(a) * k, z]; q = q[(np.hypot(q[:, 0] / k - C0[0], q[:, 1] / k - C0[1]) > 1.05) | (z < -2)]
     v, f = ico(2); mp, _ = zl.material('snow'); g = G(mp); g.out(g.adds(g.clear(), g.emit(g.mix(g.rand(), '#4ab0b0', '#e8f0d0'), g.math('ADD', .02, g.math('MULTIPLY', g.math('POWER', g.rand(), 3.), .9))))); scatter(mesh('snow', v, f, mp), q, .005 + .017 * rng.uniform(size=len(q)) ** 3, None, rng); parts = []
     for i in range(26): z = rng.uniform(-5, -.5); a, r = rng.uniform(0, 6.28), 4.6 * math.sqrt(rng.uniform()); t = np.linspace(0, 1, 30); L = rng.uniform(.15, .5); w = np.cumsum(rng.normal(0, .25, 30)) + rng.uniform(0, 6.28); parts.append(tube(np.c_[r * math.cos(a) + np.cumsum(np.cos(w)) * L / 30, r * math.sin(a) + np.cumsum(np.sin(w)) * L / 30, z + 0 * t], .003, 4))
-    mesh('fib', *join(parts), M['faint']); zl.area((-6, 6.5, 7), tuple(C0), 3, 1000, (.95, 1, .9)); zl.area((5, -5, -3), tuple(C0), 4, 420, (.6, 1, .8))
+    mesh('fib', *join(parts), M['faint']); quiet(); zl.area((-6, 6.5, 7), tuple(C0), 3, 1000, (.95, 1, .9)); zl.area((5, -5, -3), tuple(C0), 4, 420, (.6, 1, .8))
 
 
-def post(a, x, y, w): return zl.bloom(a, w, .16, .55, (2, 7, 24))
+def post(a, x, y, w): return zl.bloom(a, w, .20, .5, (2, 7, 26))
 
 
 if __name__ == '__main__':

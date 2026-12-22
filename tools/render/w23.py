@@ -7,7 +7,7 @@ from scipy.spatial import cKDTree
 from PIL import Image
 import zl
 from zl import P, lin
-from w6 import E, Geo, mesh, grid_faces, spline, hairs, noise, hdri, tex_image, node, mixc
+from w6 import E, Geo, mesh, grid_faces, spline, hairs, noise, hdri, node, mixc, save_maps, map_nodes, map_size
 
 # camere: (x, y, rx, ry, profondità, rotazione°) — gallerie: ([(x, y)…], raggi, profondità); in unità di scena
 ROOMS = [(520, 480, 146, 118, .95, -4), (283, 300, 112, 72, 1.05, 8), (296, 668, 122, 66, 1.05, -6), (738, 628, 108, 80, 1.0, 5), (716, 322, 80, 55, .95, -8), (545, 800, 78, 44, .95, 4)]
@@ -18,9 +18,9 @@ TUNNELS = [([(400, 408), (365, 372), (345, 335)], 25, .62), ([(618, 412), (655, 
 HOLES = [(392, 492, 17), (640, 455, 13), (598, 655, 15), (425, 205, 13), (822, 392, 16), (182, 560, 14), (455, 855, 13), (742, 748, 14), (606, 300, 11)]
 
 
-def terrain(n=1700):
+def terrain(n, win):
     """Superficie della terra: taglio irregolare, grumi, camere e gallerie con pareti ruvide. Ritorna altezza e colore."""
-    g = np.linspace(-E, E, n, dtype=np.float32); X, Y = np.meshgrid(g, g); w1, w2 = noise(n, 16, 1, 4), noise(n, 16, 2, 4); Xw, Yw = X + .11 * w1, Y + .11 * w2
+    x0, x1, y0, y1 = win; X, Y = np.meshgrid(np.linspace(x0, x1, n, dtype=np.float32), np.linspace(y0, y1, n, dtype=np.float32)); noi = lambda *a: noise(n, *a, win=win); w1, w2 = noi(16, 1, 4), noi(16, 2, 4); Xw, Yw = X + .11 * w1, Y + .11 * w2
     ins = np.full((n, n), -9.0, np.float32); dep = np.zeros((n, n), np.float32); wt = np.zeros((n, n), np.float32)                     # ins = distanza dal bordo (positiva dentro)
     def put(d, D):
         nonlocal ins, dep, wt; d = d.astype(np.float32)
@@ -39,22 +39,20 @@ def terrain(n=1700):
         rng = np.random.default_rng(seed); a = np.arange(-E - .5, E + .5, step); gx, gy = np.meshgrid(a, a); q = np.stack([gx, gy], -1).reshape(-1, 2) + rng.uniform(-jit, jit, (gx.size, 2)) * step
         d, i = cKDTree(q).query(np.stack([Xw.ravel(), Yw.ravel()], 1), workers=-1); R = rng.uniform(.45, .8, len(q))[i] * step; A = rng.uniform(.1, 1, len(q))[i]
         return (np.sqrt(np.clip(1 - (d / R) ** 2, 0, 1)) * R * A).reshape(n, n).astype(np.float32), rng.uniform(-1, 1, len(q))[i].reshape(n, n).astype(np.float32)
-    l1, c1 = lumps(.30, 3); l2, c2 = lumps(.13, 4); l3, c3 = lumps(.060, 5); l4, c4 = lumps(.030, 6); m = np.clip(.55 + .8 * noise(n, 7, 7, 3), 0, 1)
-    rough = (1 - .20 * wall) * (.20 * noise(n, 5, 8, 6) + .55 * l1 * m + .75 * l2 * np.clip(1.2 - m, .3, 1) + .8 * l3 + .7 * l4 + .02 * noise(n, 200, 9, 2))
-    rim = np.exp(-((ins + .02) / .07) ** 2); H = rough * (1 - .35 * wall) - cav + .05 * rim * noise(n, 40, 10, 2)
+    l1, c1 = lumps(.30, 3); l2, c2 = lumps(.13, 4); l3, c3 = lumps(.060, 5); l4, c4 = lumps(.030, 6); m = np.clip(.55 + .8 * noi(7, 7, 3), 0, 1)
+    rough = (1 - .20 * wall) * (.20 * noi(5, 8, 6) + .55 * l1 * m + .75 * l2 * np.clip(1.2 - m, .3, 1) + .8 * l3 + .7 * l4 + .02 * noi(200, 9, 2))
+    rim = np.exp(-((ins + .02) / .07) ** 2); H = rough * (1 - .35 * wall) - cav + .05 * rim * noi(40, 10, 2)
     # --- colore: strati, umidità, grumi chiari e scuri
-    c = lambda s: np.array(lin(s)[:3], np.float32); k = np.clip(.5 + .55 * noise(n, 4, 21, 5), 0, 1)[..., None]; col = c('#4a3322') * (1 - k) + c('#6f5038') * k
-    st = noise(n, 3, 22, 2); band = .5 + .5 * np.sin((Y + .25 * st) * 4.2 + 2 * st); t = (.45 * zl.smooth(.55, 1, band))[..., None]; col = col * (1 - t) + c('#80634a') * t
+    c = lambda s: np.array(lin(s)[:3], np.float32); k = np.clip(.5 + .55 * noi(4, 21, 5), 0, 1)[..., None]; col = c('#46301f') * (1 - k) + c('#684b35') * k
+    st = noi(3, 22, 2); band = .5 + .5 * np.sin((Y + .25 * st) * 4.2 + 2 * st); t = (.45 * zl.smooth(.55, 1, band))[..., None]; col = col * (1 - t) + c('#80634a') * t
     t = (.55 * zl.smooth(1.0, 4.5, Y))[..., None]; col = col * (1 - t) + c('#362518') * t
     col *= (1 + .20 * c1 + .20 * c2 + .25 * c3 + .25 * c4)[..., None]; col = np.where((c4 > .93)[..., None], col * .4 + c('#b59a74') * .6, col)
-    deep = zl.smooth(0, .75, cav) * wall; col = col * (1 - .35 * wall - .42 * deep)[..., None]; pale = (.35 * np.exp(-((ins + .035) / .035) ** 2) * np.clip(.6 + noise(n, 30, 41, 2), 0, 1))[..., None]; col = col * (1 - pale) + c('#9a7850') * pale; return H, np.clip(col, 0, 1), ins
+    deep = zl.smooth(0, .75, cav) * wall; col = col * (1 - .35 * wall - .42 * deep)[..., None]; pale = (.35 * np.exp(-((ins + .035) / .035) ** 2) * np.clip(.6 + noi(30, 41, 2), 0, 1))[..., None]; col = col * (1 - pale) + c('#9a7850') * pale; return H, np.clip(col, 0, 1), ins, H + cav
 
 
 class Soil:
-    def __init__(s, n=1700):
-        s.n = n; s.H, col, s.ins = terrain(n); s.fc = os.path.join(zl.OUT, '.w23_col.png'); s.fb = os.path.join(zl.OUT, '.w23_bump.png')
-        srgb = np.where(col < .0031308, col * 12.92, 1.055 * col ** (1 / 2.4) - .055); Image.fromarray((np.clip(srgb, 0, 1) * 255).round().astype(np.uint8)[::-1]).save(s.fc)
-        hp = s.H - gaussian_filter(s.H, 1.4 * n / 1000); s.hs = .12; Image.fromarray((np.clip(hp / s.hs + .5, 0, 1) * 65535).astype(np.uint16)[::-1]).save(s.fb)
+    def __init__(s):
+        s.n = map_size(); s.hs = .12; w = (-E, E, -E, E); s.H, col, s.ins, B = terrain(s.n, w); a = save_maps('w23', B, col, .0151, s.hs, w); w = (-1.25, 1.65, -1.25, 1.65); _, col, _, B = terrain(1850, w); s.files = [a, save_maps('w23p', B, col, .0151, s.hs, w)]
 
     def _s(s, A, x, y): u = (s.n - 1) / (2 * E); return map_coordinates(A, [np.atleast_1d((np.asarray(y) + E) * u), np.atleast_1d((np.asarray(x) + E) * u)], order=1, mode='nearest')
     def at(s, x, y): return s._s(s.H, x, y)
@@ -67,12 +65,12 @@ class Soil:
 
 def soil_material(S):
     m, b = zl.material('terra', rough=.95); b.inputs['Specular IOR Level'].default_value = .25; nt = m.node_tree
-    tc = node(nt, 'TexCoord'); mp = node(nt, 'Mapping', {'Vector': tc.outputs['Object'], 'Location': (.5, .5, 0), 'Scale': (1 / (2 * E), 1 / (2 * E), 1)})
-    col = tex_image(nt, S.fc, mp.outputs[0]); hb = tex_image(nt, S.fb, mp.outputs[0], False)
+    tc = node(nt, 'TexCoord'); col, hb = map_nodes(nt, S.files, tc.outputs['Object'])
     n1 = node(nt, 'TexNoise', {'Vector': tc.outputs['Object'], 'Scale': 26, 'Detail': 8, 'Roughness': .72}); v = node(nt, 'TexVoronoi', {'Vector': tc.outputs['Object'], 'Scale': 60})
-    br = node(nt, 'MapRange', {0: n1.outputs[0], 1: .3, 2: .7, 3: .62, 4: 1.35}); nt.links.new(mixc(nt, 1, col.outputs[0], br.outputs[0], 'MULTIPLY'), b.inputs['Base Color'])
-    b0 = node(nt, 'Bump', {'Height': v.outputs['Distance'], 'Strength': .5, 'Distance': .008}); b1 = node(nt, 'Bump', {'Height': n1.outputs[0], 'Strength': .9, 'Distance': .03, 'Normal': b0.outputs[0]})
-    b2 = node(nt, 'Bump', {'Height': hb.outputs[0], 'Strength': 1, 'Distance': S.hs, 'Normal': b1.outputs[0]}); nt.links.new(b2.outputs[0], b.inputs['Normal']); return m
+    br = node(nt, 'MapRange', {0: n1.outputs[0], 1: .3, 2: .7, 3: .62, 4: 1.35}); nt.links.new(mixc(nt, 1, col, br.outputs[0], 'MULTIPLY'), b.inputs['Base Color'])
+    v2 = node(nt, 'TexVoronoi', {'Vector': tc.outputs['Object'], 'Scale': 26}); gr = node(nt, 'Math', {0: v.outputs['Distance'], 1: .5, 2: v2.outputs['Distance']}, operation='MULTIPLY_ADD')      # granelli = calotte, non buchi
+    b0 = node(nt, 'Bump', {'Height': gr.outputs[0], 'Strength': .8, 'Distance': .009}); b0.invert = True; n2 = node(nt, 'TexNoise', {'Vector': tc.outputs['Object'], 'Scale': 34, 'Detail': 4, 'Roughness': .6}); b1 = node(nt, 'Bump', {'Height': n2.outputs[0], 'Strength': .9, 'Distance': .011, 'Normal': b0.outputs[0]})
+    b2 = node(nt, 'Bump', {'Height': hb, 'Strength': 1, 'Distance': S.hs, 'Normal': b1.outputs[0]}); nt.links.new(b2.outputs[0], b.inputs['Normal']); return m
 
 
 # ================================================================ granelli, sassi, radici
@@ -120,9 +118,9 @@ def stone_mat(name, c1, c2, rough=.6):
 
 
 def debris(S, rng):
-    cm = crumb_mat(); va = [bpy.data.objects.new(f'gr{k}', rock(f'gr{k}', rng, cm, 2, .4, .85).data) for k in range(6)]; n = 60000
+    cm = crumb_mat(); va = [bpy.data.objects.new(f'gr{k}', rock(f'gr{k}', rng, cm, 2, .4, .85).data) for k in range(6)]; n = 80000
     p = rng.uniform(-5.2, 5.2, (n, 2)); d = np.array([math.sin(a * 2.1 + 3 * math.sin(b)) * .5 + math.sin(b * 2.7 + 2 * math.sin(a * 1.3)) * .5 for a, b in p]); p = p[d > rng.uniform(-1.3, .7, n)]; ins = S.inside(p[:, 0], p[:, 1])
-    p = p[(ins < .02) | (rng.random(len(p)) < .35)]; ins = S.inside(p[:, 0], p[:, 1]); r = np.minimum(.0085 * rng.uniform(.004, 1, len(p)) ** -.46, .085); r = np.where(ins > 0, np.minimum(r, .03), r)
+    p = p[(ins < .02) | (rng.random(len(p)) < .35)]; ins = S.inside(p[:, 0], p[:, 1]); r = np.minimum(.0080 * rng.uniform(.004, 1, len(p)) ** -.47, .085); r = np.where(ins > 0, np.minimum(r, .03), r)
     z = S.at(p[:, 0], p[:, 1]) + r * .15; scatter('Granelli', np.column_stack([p, z]), rng.uniform(0, 6.28, (len(p), 3)), r[:, None] * rng.uniform(.8, 1.25, (len(p), 3)), rng.integers(0, 6, len(p)), va)
     ms = [stone_mat('quarzo', '#74695a', '#a3967f', .5), stone_mat('arenaria', '#76583c', '#97775a', .8), stone_mat('ardesia', '#3f3d3b', '#625e58', .6), stone_mat('selce', '#5d4b3b', '#83705a', .5)]
     st = [(170, 420, 30, 0), (205, 520, 15, 2), (640, 215, 17, 0), (440, 205, 15, 2), (838, 452, 27, 3), (806, 545, 14, 1), (455, 665, 19, 0), (580, 690, 26, 1), (655, 745, 15, 2), (170, 610, 17, 3), (395, 845, 24, 3), (250, 805, 18, 0), (845, 260, 21, 1), (770, 200, 13, 2), (520, 885, 15, 0), (330, 480, 13, 1), (300, 165, 17, 1), (560, 250, 12, 3),
@@ -230,7 +228,7 @@ def leaf_piece(name, mat, outline, rng, res=130, curl=.10, axis=None, thick=.012
 
 
 def egg_mats():
-    a, b = zl.material('uova', '#f0dba4', rough=.28, sss=.8, sss_radius=(1, .75, .5), sss_scale=.05, coat=.4); c, d = zl.material('larve', '#f3dfae', rough=.36, sss=.8, sss_radius=(1, .6, .35), sss_scale=.07, coat=.35); return a, c
+    a, b = zl.material('uova', '#f4dc9c', rough=.28, sss=.8, sss_radius=(1, .75, .5), sss_scale=.05, coat=.4); c, d = zl.material('larve', '#f6d794', rough=.36, sss=.8, sss_radius=(1, .6, .35), sss_scale=.07, coat=.35); return a, c
 
 
 def grub(mat, rng, name, k=0):
@@ -258,7 +256,7 @@ def fungus(S, cx, cy, rx, ry, rng):
 
 def worm(S):
     """Lombrico umido che affiora dalla terra."""
-    p = np.array([(214, 868), (236, 846), (268, 838), (300, 852), (330, 866), (362, 858), (384, 838), (398, 822)]); b = np.array([P(x, y)[:2] for x, y in p]); z = S.at(b[:, 0], b[:, 1]) + np.array([-.16, .02, .05, .05, .04, .05, .02, -.16]); q, r = spline(np.column_stack([b, z]), np.array([.045, .070, .076, .080, .076, .074, .066, .040]), 40)
+    p = np.array([(214, 868), (236, 846), (268, 838), (300, 852), (330, 866), (362, 858), (384, 838), (398, 822)]); b = np.array([P(x, y)[:2] for x, y in p]); z = S.at(b[:, 0], b[:, 1]) + np.array([-.22, .0, .05, .05, .04, .05, .0, -.22]); q, r = spline(np.column_stack([b, z]), np.array([.040, .064, .074, .078, .074, .068, .052, .026]), 40)
     t = np.linspace(0, 1, len(q)); r = r * (1 - .07 * np.abs(np.sin(t * np.pi * 46)) ** 6) * (1 + .13 * np.exp(-((t - .30) / .045) ** 4)); g = Geo(); g.tube(q, r, 26, 0, 1); m, bs = zl.material('lombrico', '#8a4a3c', rough=.28, sss=.5, sss_radius=(1, .35, .2), sss_scale=.05, coat=.7)
     nt = m.node_tree; n = node(nt, 'TexNoise', {'Vector': node(nt, 'TexCoord').outputs['Object'], 'Scale': 5, 'Detail': 4}); nt.links.new(mixc(nt, node(nt, 'MapRange', {0: n.outputs[0], 1: .35, 2: .65}).outputs[0], '#6e3a30', '#b0705c'), bs.inputs['Base Color']); g.obj('Lombrico', [m])
 

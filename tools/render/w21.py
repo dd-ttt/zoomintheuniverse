@@ -161,7 +161,7 @@ def shade(X, Y, s):
     gy, gx = np.gradient(H, s); gy = -gy; by, bx = np.gradient(B, s); by = -by         # righe verso il basso → y verso l'alto
     nz = 1 / np.sqrt(1 + gx * gx + gy * gy); nx, ny = -gx * nz, -gy * nz
     bg = backdrop(X, Y); cov = zl.smooth(.5 * s + .12, -.5 * s - .12, D); out = np.empty_like(bg)
-    core = zl.smooth(47, 41, hx) * .72 + zl.smooth(80, 0, hx) * .24                       # cuore cavo: blu notte
+    core = zl.smooth(58, 20, hx + 1.5 * noise(X, Y, .05, 74)) * .93                       # cuore cavo: blu notte
     frost = np.clip(.5 + .9 * fbm(X, Y, .045, 4, 71), 0, 1) * zl.smooth(60, 130, np.hypot(X, Y))
     arms = zl.smooth(80, 125, np.hypot(X, Y)); gain = np.clip(.80 + .75 * arms + .55 * noise(X, Y, .02, 72) + .25 * noise(X, Y, .09, 73), .3, 1.9)              # la luce non è uniforme
     for c, n in enumerate((1.296, 1.311, 1.330)):                                       # rosso, verde, blu

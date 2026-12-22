@@ -73,7 +73,7 @@ def glass(name, cols, rim, amp=1.0):
     rm = vec('SCALE', rim, s=math_('MULTIPLY', math_('POWER', fac, 3.4), 1.0)).outputs[0]
     # interstizi: l'occlusione ambientale misura quanto è vicino un altro nucleone
     ao = N.new('ShaderNodeAmbientOcclusion'); ao.samples = 8; ao.inputs['Distance'].default_value = .26
-    gl = math_('POWER', math_('SUBTRACT', 1, ao.outputs['AO']), 2.6); gv = vec('SCALE', (1.0, .34, .16), s=math_('MULTIPLY', gl, .55)).outputs[0]
+    gl = math_('POWER', math_('SUBTRACT', 1, ao.outputs['AO']), 2.6); gv = vec('SCALE', (1.0, .24, .08), s=math_('MULTIPLY', gl, .55)).outputs[0]
     tot = vec('ADD', vec('ADD', e1s, rm).outputs[0], gv).outputs[0]
     sz = N.new('ShaderNodeSeparateXYZ'); L.new(g.outputs['Position'], sz.inputs[0]); dp = N.new('ShaderNodeMapRange'); dp.inputs[1].default_value = -1.6; dp.inputs[2].default_value = 1.9; dp.inputs[3].default_value = .28; dp.inputs[4].default_value = 1.12; L.new(sz.outputs[2], dp.inputs[0])
     tot = vec('SCALE', tot, s=dp.outputs[0]).outputs[0]
@@ -86,7 +86,7 @@ def glass(name, cols, rim, amp=1.0):
 def glow_mat():
     m = bpy.data.materials.new('pioni'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); N, L = nt.nodes, nt.links
     lw = N.new('ShaderNodeLayerWeight'); lw.inputs[0].default_value = .5; a = N.new('ShaderNodeMath'); a.operation = 'SUBTRACT'; a.inputs[0].default_value = 1; L.new(lw.outputs['Facing'], a.inputs[1])
-    pw = N.new('ShaderNodeMath'); pw.operation = 'POWER'; pw.inputs[1].default_value = 3; L.new(a.outputs[0], pw.inputs[0]); mu = N.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; mu.inputs[1].default_value = .30; L.new(pw.outputs[0], mu.inputs[0])
+    pw = N.new('ShaderNodeMath'); pw.operation = 'POWER'; pw.inputs[1].default_value = 4.5; L.new(a.outputs[0], pw.inputs[0]); mu = N.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; mu.inputs[1].default_value = .26; L.new(pw.outputs[0], mu.inputs[0])
     oi = N.new('ShaderNodeObjectInfo'); e = N.new('ShaderNodeEmission'); L.new(oi.outputs['Color'], e.inputs[0]); L.new(mu.outputs[0], e.inputs[1])
     t = N.new('ShaderNodeBsdfTransparent'); ad = N.new('ShaderNodeAddShader'); L.new(e.outputs[0], ad.inputs[0]); L.new(t.outputs[0], ad.inputs[1]); o = N.new('ShaderNodeOutputMaterial'); L.new(ad.outputs[0], o.inputs[0]); return m
 
@@ -109,7 +109,7 @@ def build():
                 mid = (x[i] + x[j]) / 2
                 if mid[2] < -.4: continue
                 o = bpy.data.objects.new('g', gm); col.objects.link(o); o.location = mid; o.scale = (rng.uniform(.26, .36),) * 3
-                o.color = (1.0, .30, .10, 1) if c[i] == c[j] else (.95, .26, .34, 1)
+                o.color = (1.0, .20, .045, 1) if c[i] == c[j] else (.90, .13, .20, 1)
                 o.visible_shadow = False; o.visible_diffuse = False
     k = zl.area((-6, 7, 8), (0, 0, 0), 6.5, 800, (1, .95, .9)); k.visible_glossy = False        # il riflesso lo dà la finestra sfumata qui sotto
     # ambiente sfumato: riflessi larghi e morbidi (blu in basso a destra, ambra da sinistra)
@@ -117,10 +117,10 @@ def build():
     cr = N.new('ShaderNodeValToRGB'); e = cr.color_ramp; e.elements[0].position = .38; e.elements[0].color = (.004, .006, .02, 1); e.elements[1].position = .70; e.elements[1].color = (.30, .38, .75, 1); k = e.elements.new(.56); k.color = (.05, .06, .20, 1)
     L.new(n.outputs[0], cr.inputs[0]); 
     v = Vector((-.64, .68, .36)).normalized(); dt = N.new('ShaderNodeVectorMath'); dt.operation = 'DOT_PRODUCT'; dt.inputs[1].default_value = v; L.new(tc.outputs['Generated'], dt.inputs[0])
-    mr = N.new('ShaderNodeMapRange'); mr.interpolation_type = 'SMOOTHERSTEP'; mr.inputs[1].default_value = .86; mr.inputs[2].default_value = 1.0; mr.inputs[4].default_value = 26; L.new(dt.outputs['Value'], mr.inputs[0])
+    mr = N.new('ShaderNodeMapRange'); mr.interpolation_type = 'SMOOTHERSTEP'; mr.inputs[1].default_value = .86; mr.inputs[2].default_value = 1.0; mr.inputs[4].default_value = 17; L.new(dt.outputs['Value'], mr.inputs[0])
     mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'ADD'; mx.inputs[0].default_value = 1; wc = N.new('ShaderNodeVectorMath'); wc.operation = 'SCALE'; wc.inputs[0].default_value = (1, .95, .92); L.new(mr.outputs[0], wc.inputs['Scale'])
     d2 = N.new('ShaderNodeVectorMath'); d2.operation = 'DOT_PRODUCT'; d2.inputs[1].default_value = Vector((.80, -.60, -.05)).normalized(); L.new(tc.outputs['Generated'], d2.inputs[0])
-    m2 = N.new('ShaderNodeMapRange'); m2.interpolation_type = 'SMOOTHERSTEP'; m2.inputs[1].default_value = .55; m2.inputs[2].default_value = 1; m2.inputs[4].default_value = 5; L.new(d2.outputs['Value'], m2.inputs[0])
+    m2 = N.new('ShaderNodeMapRange'); m2.interpolation_type = 'SMOOTHERSTEP'; m2.inputs[1].default_value = .55; m2.inputs[2].default_value = 1; m2.inputs[4].default_value = 2.6; L.new(d2.outputs['Value'], m2.inputs[0])
     c2 = N.new('ShaderNodeVectorMath'); c2.operation = 'SCALE'; c2.inputs[0].default_value = (.45, .6, 1.0); L.new(m2.outputs[0], c2.inputs['Scale']); ad = N.new('ShaderNodeVectorMath'); L.new(wc.outputs[0], ad.inputs[0]); L.new(c2.outputs[0], ad.inputs[1])
     L.new(cr.outputs[0], mx.inputs[6]); L.new(ad.outputs[0], mx.inputs[7]); L.new(mx.outputs[2], bg.inputs[0])
     lp = N.new('ShaderNodeLightPath'); m = N.new('ShaderNodeMath'); m.operation = 'MULTIPLY_ADD'; m.inputs[1].default_value = -1.2; m.inputs[2].default_value = 1.2; L.new(lp.outputs['Is Camera Ray'], m.inputs[0]); L.new(m.outputs[0], bg.inputs[1])

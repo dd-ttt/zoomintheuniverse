@@ -154,13 +154,13 @@ def materiali_ape():
     k = Nodi('chitina', rough=.32); c = k.attr('Col', 'Color'); g = k.noise(k.obj(), 60, 3)
     k.bsdf(Base_Color=c, Normal=k.bump(g, .15, .01), Coat_Weight=.25, Coat_Roughness=.25, Subsurface_Weight=.15, Subsurface_Scale=.03, Specular_IOR_Level=.45); M['chitina'] = k.m
     k = Nodi('occhio', color='#0c0705', rough=.22, coat=.5); v = k.voro(k.obj(), 90); k.bsdf(Normal=k.bump(v, .35, .006)); M['occhio'] = k.m
-    for nome, col, tr in (('pelo', [(0, '#5e4128'), (.4, '#a07c4e'), (1, '#dcc496')], .4), ('pelochiaro', [(0, '#a8906c'), (1, '#f0e2c4')], .4), ('peloscuro', [(0, '#1c100a'), (1, '#5a3a20')], .2)):
+    for nome, col, tr in (('pelo', [(0, '#6b4522'), (.35, '#b58543'), (1, '#ecd09a')], .5), ('pelochiaro', [(0, '#a8906c'), (1, '#f0e2c4')], .4), ('peloscuro', [(0, '#1c100a'), (1, '#5a3a20')], .2)):
         k = Nodi(nome); c = k.ramp(k.attr('tinta'), col); d = k.n('BsdfPrincipled', {'Base Color': c, 'Roughness': .45, 'Specular IOR Level': .35}); t = k.n('BsdfTranslucent', {'Color': c})
         k.shader(k.n('MixShader', {0: tr, 1: d.outputs[0], 2: t.outputs[0]}).outputs[0]); M[nome] = k.m
-    k = Nodi('ala', color='#b98a50', rough=.12, ior=1.5); h = k.noise(k.obj(), 7, 3); h2 = k.noise(k.obj(), 45, 2)
+    k = Nodi('ala', color='#cda66c', rough=.12, ior=1.5); h = k.noise(k.obj(), 7, 3); h2 = k.noise(k.obj(), 45, 2)
     k.bsdf(Normal=k.bump(h2, .12, .01, k.bump(h, .5, .05)), Thin_Film_Thickness=k.rng(h, .3, .7, 250, 520), Thin_Film_IOR=1.4)
-    tr = k.n('BsdfTransparent', {0: '#f4e8d2'}); fr = k.n('Fresnel', {0: 1.55}).outputs[0]
-    k.shader(k.n('MixShader', {0: k.math('MULTIPLY_ADD', fr, 1.6, .10, True), 1: tr.outputs[0], 2: k.b.outputs[0]}).outputs[0]); M['ala'] = k.m
+    tr = k.n('BsdfTransparent', {0: '#fbf3e4'}); fr = k.n('Fresnel', {0: 1.55}).outputs[0]
+    k.shader(k.n('MixShader', {0: k.math('MULTIPLY_ADD', fr, 1.5, .06, True), 1: tr.outputs[0], 2: k.b.outputs[0]}).outputs[0]); M['ala'] = k.m
     k = Nodi('vena', color='#4a2a12', rough=.4); M['vena'] = k.m
     k = Nodi('pallina', rough=.85, sss=.3, sss_scale=.03); v = k.voro(k.obj(), 55); k.bsdf(Base_Color=k.mix(k.noise(k.obj(), 30), '#d98a10', '#f2b83a'), Normal=k.bump(v, -.8, .02)); M['polline'] = k.m
     return M
@@ -218,15 +218,15 @@ def ape(M, x, y, z=0.0, yaw=0.0, s=.19, seed=1, apertura=(12, 16), tono=0.0, den
     peli('radi', R[o], N[o] * .7 + dietro * .8, .5, .011 * s, M['peloscuro'], rng, (-.3, 0, 0), tr=tr)
     # --- torace
     T, Ft = ellissoide((0, 0, 2.7), (2.15, 2.05, 1.85), 40, 64); T[:, 2] += .12 * np.cos(T[:, 0] * 1.5); corpo.add(T, Ft, Col=np.tile(bruno * 1.2, (len(T), 1)))
-    R, N = campiona(T, Ft, int(11000 * densita), rng, lambda c, n: (n[:, 2] > -.5) * (1 - .55 * np.exp(-((c[:, 0] + .1) ** 2 + c[:, 1] ** 2) / .5)))
+    R, N = campiona(T, Ft, int(11000 * densita), rng, lambda c, n: (n[:, 2] > -.5) * (1 - .82 * np.exp(-((c[:, 0] + .1) ** 2 + c[:, 1] ** 2) / .75)))
     peli('torace', R, N + np.array([-.25, 0, .1]) + rng.normal(0, .22, R.shape), 1.05 - .35 * np.clip(N[:, 2], 0, 1), .014 * s, M['pelo'], rng, (-.25, 0, 0), seg=6, ricci=.2, tr=tr)
     # --- testa, occhi, ocelli
     gira = rng.uniform(-.22, .22); rt = np.array([[math.cos(gira), -math.sin(gira), 0], [math.sin(gira), math.cos(gira), 0], [0, 0, 1]]); piv = np.array([2.1, 0, 2.5]); testa = lambda p: (np.asarray(p, float) - piv) @ rt.T + piv
     H, Fh = ellissoide((3.2, 0, 2.35), (1.15, 1.85, 1.7), 32, 48); H = testa(H); corpo.add(H, Fh, Col=np.tile(bruno, (len(H), 1)))
-    R, N = campiona(H, Fh, int(3000 * densita), rng, lambda c, n: (n[:, 2] > -.3) * (np.abs((c - piv) @ rt[:, 1]) < 1.15)); peli('testa', R, N + np.array([.1, 0, .2]) + rng.normal(0, .2, R.shape), .62, .012 * s, M['pelo'], rng, (.1, 0, 0), tr=tr)
+    R, N = campiona(H, Fh, int(3000 * densita), rng, lambda c, n: (n[:, 2] > -.3) * np.exp(-(((c - piv) @ rt[:, 1]) / .75) ** 4)); peli('testa', R, N + np.array([.1, 0, .2]) + rng.normal(0, .2, R.shape), .46, .012 * s, M['pelo'], rng, (.1, 0, 0), tr=tr)
     occhi = Pezzi()
     for l in (1, -1):
-        E, Fe = ellissoide((0, 0, 0), (.78, .5, 1.35), 32, 40, [[1, 0, .1], [-.32 * l, 1, 0], [0, 0, 1]]); E = testa(E + np.array([3.28, 1.5 * l, 2.55])); occhi.add(E, Fe)
+        E, Fe = ellissoide((0, 0, 0), (.86, .56, 1.4), 32, 40, [[1, 0, .1], [-.32 * l, 1, 0], [0, 0, 1]]); E = testa(E + np.array([3.3, 1.52 * l, 2.68])); occhi.add(E, Fe)
         R, N = campiona(E, Fe, int(500 * densita), rng); peli('ciglia', R, N, .16, .006 * s, M['pelo'], rng, tr=tr, seg=3)
     for a, b in ((2.8, .3), (2.8, -.3), (3.1, 0)): E, Fe = ellissoide((a, b, 3.93), (.14, .14, .12), 10, 14); occhi.add(testa(E), Fe)
     occhi.obj('occhi', M['occhio'], tr)
@@ -312,13 +312,13 @@ def cella(c, bordo=.054):
     for f in np.linspace(.25, 1, 6) * np.pi / 2: A.append((ESA + (anello(bordo, 1) - ESA) * math.sin(f), np.full(KT, bordo * 1.15 * (math.cos(f) - 1))))
     for z, sp, t in ((-.12, .058, .95), (-.18, .045, .85), (-.27, .034, .7), (-.45, .03, .55), (-.7, .03, .45), (-1.0, .03, .4), (-1.35, .03, .4), (-1.7, .03, .4), (-1.9, .032, .4)): A.append((anello(sp, t), np.full(KT, z)))
     pir = np.max([np.cos(TH - a) for a in (np.pi / 6, np.pi * 5 / 6, np.pi * 1.5)], 0)
-    for f in (.97, .9, .8, .65, .5, .35, .2, .1, .02): r = anello(.032, .4) * f; A.append((r, -2.25 + .62 * r * pir + .05 * (f > .95)))
+    for f in (.97, .9, .8, .65, .5, .35, .2, .1, .001): r = anello(.032, .4) * f; A.append((r, -2.25 + .62 * r * pir + .05 * (f > .95)))
     r = np.array([a for a, _ in A]); z = np.array([b for _, b in A]); return np.stack([c[0] + r * np.cos(TH), c[1] + r * np.sin(TH), z], -1).reshape(-1, 3), griglia(len(A), KT)
 
 
 def disco(c, sp, z, n=26, f=None, forma=None):
     """Superficie che chiude la cella a quota z; forma(ρ, θ, x, y) → dislivello."""
-    q = np.linspace(1, .01, n)[:, None] ** .85; R = q * anello(sp, .8); x, y = c[0] + R * np.cos(TH), c[1] + R * np.sin(TH)
+    q = np.maximum(np.linspace(1, 0, n)[:, None], 2e-4) ** .85; R = q * anello(sp, .8); x, y = c[0] + R * np.cos(TH), c[1] + R * np.sin(TH)
     h = z + (forma(q, TH, x, y) if forma else 0); return np.stack([x, y, np.broadcast_to(h, x.shape)], -1).reshape(-1, 3), griglia(n, KT)
 
 
@@ -330,24 +330,25 @@ def larva(c, z, d, rng):
 
 def build():
     zl.reset(20); s = bpy.context.scene; rng = np.random.default_rng(20)
-    s.cycles.transparent_max_bounces = 20; s.cycles.max_bounces = 6; s.cycles.diffuse_bounces = 2; s.cycles.debug_use_spatial_splits = True; s.cycles.adaptive_threshold = .05; s.view_settings.exposure = .0
-    # --- materiali del favo
+    s.cycles.transparent_max_bounces = 20; s.cycles.max_bounces = 6; s.cycles.diffuse_bounces = 2; s.cycles.debug_use_spatial_splits = True; s.cycles.adaptive_threshold = .05; s.view_settings.exposure = .16
+    # --- materiali del favo (fuori dal centro la luce del flash cala)
+    buio = lambda k, c: k.mix(k.rng(k.n('VectorMath', {0: k.scala(k.pos(), (1, 1, 0))}, operation='LENGTH').outputs['Value'], 3.0, 4.7, 0, .85), c, k.mix(1.0, c, '#a98030', 'MULTIPLY'))
     k = Nodi('cera', rough=.42, sss=.28, sss_radius=(1, .6, .22), sss_scale=.07); p = k.pos(); z = k.z(p); v = k.attr('vecchia'); g = k.noise(p, 2.2, 5, .6)
-    chiara = k.mix(g, '#a4690f', '#d8a63a'); scura = k.mix(g, '#4e2f0c', '#8a5a1c'); c = k.mix(v, chiara, scura)
-    c = k.mix(k.math('MULTIPLY', k.rng(z, -.25, -1.9, 0, .75), k.attr('buia')), c, '#3a1c08'); c = k.mix(k.rng(z, -1.2, -2.0, 0, .55), c, '#b07a3a'); c = k.mix(k.rng(k.noise(p, 14, 5, .75), .52, .70, 0, .6), c, '#6e3f0e'); c = k.mix(k.rng(k.noise(p, 38, 3, .7), .62, .76, 0, .22), c, '#f0cc80')
-    mi = k.math('MULTIPLY', k.attr('miele'), k.rng(z, -.13, -.24)); ambra = k.ramp(k.rng(z, -2.3, -.2), [(0, '#7c4204'), (.45, '#bd7a08'), (.8, '#e6a81c'), (1, '#f6cc50')]); c = k.mix(mi, c, ambra)
-    k.bsdf(Emission_Color=ambra, Emission_Strength=k.math('MULTIPLY', mi, k.rng(k.noise(p, .55, 2), .35, .65, .05, .26)))        # luce che filtra dalla cera sottile dentro il miele
+    chiara = k.mix(g, '#a4690f', '#d8a63a'); scura = k.mix(g, '#583708', '#9a6a14'); c = k.mix(v, chiara, scura)
+    c = k.mix(k.math('MULTIPLY', k.rng(z, -.25, -1.9, 0, .75), k.attr('buia')), c, '#3a1c08'); c = k.mix(k.rng(z, -1.2, -2.0, 0, .5), c, '#a8703a'); c = k.mix(k.rng(k.noise(p, 14, 5, .75), .52, .70, 0, .6), c, '#6e3f0e'); c = k.mix(k.rng(k.noise(p, 38, 3, .7), .62, .76, 0, .22), c, '#f0cc80')
+    mi = k.math('MULTIPLY', k.attr('miele'), k.rng(z, -.13, -.24)); ambra = k.ramp(k.rng(z, -2.3, -.2), [(0, '#8a5406'), (.45, '#cc900c'), (.8, '#eeb826'), (1, '#fbdc62')]); ambra = buio(k, ambra); c = k.mix(mi, buio(k, c), ambra)
+    k.bsdf(Emission_Color=ambra, Emission_Strength=k.math('MULTIPLY', mi, k.rng(k.noise(p, .55, 2), .38, .62, .08, .40)))        # luce che filtra dalla cera sottile dentro il miele
     h = k.math('ADD', k.math('MULTIPLY', k.noise(p, 9, 5, .6), 1.0), k.math('MULTIPLY', k.noise(p, 34, 3, .55), .22))
-    k.bsdf(Base_Color=c, Normal=k.bump(h, .6, .04), Roughness=k.rng(k.noise(p, 20, 3), .3, .7, .3, .55), Coat_Weight=.12, Coat_Roughness=.3); cera = k.m
+    k.bsdf(Base_Color=c, Normal=k.bump(h, .6, .04), Roughness=k.rng(k.noise(p, 20, 3), .3, .7, .3, .55), Coat_Weight=.05, Coat_Roughness=.3, Specular_IOR_Level=.36, Specular_Tint='#ffdca0'); cera = k.m
     k = Nodi('miele', color='#ffeab4', rough=.03, trans=1, ior=1.49); p = k.pos(); k.bsdf(Normal=k.bump(k.noise(p, 3.5, 2), .25, .05), Specular_IOR_Level=.5)
     t = k.n('BsdfTransparent', {0: '#ffe2a0'}); lp = k.n('LightPath'); f = k.math('MAXIMUM', lp.outputs['Is Shadow Ray'], lp.outputs['Is Diffuse Ray']); k.shader(k.n('MixShader', {0: f, 1: k.b.outputs[0], 2: t.outputs[0]}).outputs[0])
     miele = k.m
     k = Nodi('opercolo', rough=.6, sss=.4, sss_radius=(1, .5, .2), sss_scale=.07); p = k.pos(); v = k.attr('covata'); g = k.noise(p, 5, 6, .65); fo = k.noise(p, 28, 4, .7)
-    c = k.mix(v, k.ramp(g, [(.25, '#a06a22'), (.45, '#cf9f54'), (.62, '#e6c88c'), (.8, '#f0dcb0')]), k.ramp(g, [(.25, '#6e4318'), (.55, '#a06a2c'), (.8, '#c08c48')])); c = k.mix(k.rng(fo, .58, .75, 0, .5), c, '#5c3510')
-    k.bsdf(Base_Color=c, Normal=k.bump(k.math('ADD', k.noise(p, 11, 5, .6), k.math('MULTIPLY', fo, .5)), .9, .05)); operc = k.m
+    c = k.mix(v, k.ramp(g, [(.25, '#a06a22'), (.45, '#c48f42'), (.62, '#d9b672'), (.8, '#e8cd98')]), k.ramp(g, [(.25, '#6e4318'), (.55, '#a06a2c'), (.8, '#c08c48')])); c = k.mix(k.rng(fo, .58, .75, 0, .5), c, '#5c3510')
+    k.bsdf(Base_Color=buio(k, c), Normal=k.bump(k.math('ADD', k.noise(p, 11, 5, .6), k.math('MULTIPLY', fo, .5)), .9, .05)); operc = k.m
     k = Nodi('pollinefavo', rough=.9); p = k.pos(); vo = k.voro(k.n('VectorMath', {0: p, 1: k.scala(k.n('TexNoise', {'Vector': p, 'Scale': 9.0}).outputs['Color'], (.08, .08, .08))}).outputs[0], 17); c = k.attr('Col', 'Color')
     c = k.mix(k.rng(vo, .1, .6, 0, .55), c, k.mix(.5, c, '#2a1404', 'MULTIPLY')); c = k.mix(k.rng(k.noise(p, 6), .4, .65, 0, .5), c, '#e0a12e'); k.bsdf(Base_Color=c, Normal=k.bump(k.math('ADD', k.math('MULTIPLY', vo, -1), k.math('MULTIPLY', k.noise(p, 60, 3), .3)), .9, .05), Subsurface_Weight=.15, Subsurface_Scale=.03); poll = k.m
-    k = Nodi('larva', color='#fbf6e6', rough=.16, sss=.35, sss_radius=(1, .8, .6), sss_scale=.05, coat=.6, emit='#f4e8cc', emit_strength=.025); larv = k.m
+    k = Nodi('larva', color='#fbf3dc', rough=.16, sss=.35, sss_radius=(1, .8, .6), sss_scale=.05, coat=.6, emit='#f4e8cc', emit_strength=.09); larv = k.m
     gela, _ = zl.material('gelatina', '#efe2c2', .06, sss=.3, sss_radius=(1, .8, .5), sss_scale=.05, coat=1)      # pappa reale
     # --- celle: zone come in un vero telaio (covata al centro, polline attorno, miele in alto)
     W, H, O, Q, B, J = (Pezzi() for _ in range(6)); tinte = ['#c98a1c', '#d8a030', '#b86414', '#8c4a18', '#a8842c', '#6e3a20']
@@ -369,10 +370,10 @@ def build():
         elif tipo == 'polline':
             z = -rng.uniform(.35, 1.0); V, F = disco(c, .03, z, 30, forma=lambda q, t, x, y: .05 * _onda(x, y, 14, 13) + .03 * _onda(x, y, 30, 14) + .05 * q ** 3); Q.add(V, F, Col=np.tile(np.array(lin(tinte[rng.integers(6)])), (len(V), 1)))
         elif tipo == 'larva':
-            d = rng.choice([.2, .3, .42, .45]) * rng.uniform(.92, 1.03); V, F = larva((c[0] + rng.normal(0, .02), c[1] + rng.normal(0, .02)), -2.05 + (.55 if d > .28 else .1), d, rng); B.add(V, F); z = -2.02 + (.55 if d > .28 else .1); V, F = disco((c[0], c[1]), .53 - d * 1.12, z, 14, forma=lambda q, t, x, y: .03 * _onda(x, y, 6, 16) - .05 * np.exp((q - 1) / .06)); J.add(V, F)
+            d = rng.choice([.2, .3, .42, .45]) * rng.uniform(.92, 1.03); V, F = larva((c[0] + rng.normal(0, .02), c[1] + rng.normal(0, .02)), -2.05 + (.55 if d > .28 else .1), d, rng); B.add(V, F); gq = np.linspace(1, .001, 14)[:, None]; gr = gq * d * 1.12 * (1 + .06 * np.sin(2 * TH + f1) + .04 * np.sin(5 * TH + f2)); gz = -2.0 + (.55 if d > .28 else .1) - .05 * np.exp((gq - 1) / .08) + .01 * np.sin(3 * TH + f3) * gq; V, F = np.stack([c[0] + gr * np.cos(TH), c[1] + gr * np.sin(TH), gz + 0 * gr], -1).reshape(-1, 3), griglia(14, KT); J.add(V, F)
         elif tipo == 'uovo':
             if r < .1: V, F = larva(c, -2.12, .15, np.random.default_rng(4))
-            else: e = rng.normal(0, .05, 2); V, F = tubo(curva([(c[0], c[1], -2.2), (c[0] + e[0], c[1] + e[1], -2.0), (c[0] + 3 * e[0], c[1] + 3 * e[1], -1.86)], 12), .058 * np.sin(np.linspace(.6, 2.6, 12)) ** .5, 10)
+            else: e = rng.normal(0, .05, 2); V, F = tubo(curva([(c[0], c[1], -2.2), (c[0] + e[0], c[1] + e[1], -2.0), (c[0] + 3 * e[0], c[1] + 3 * e[1], -1.86)], 12), .040 * np.sin(np.linspace(.6, 2.6, 12)) ** .5, 10)
             B.add(V, F)
     W.obj('favo', cera, deforma); H.obj('miele', miele, deforma); O.obj('opercoli', operc, deforma); Q.obj('polline', poll, deforma); B.obj('larve', larv, deforma); J.obj('gelatina', gela, deforma)
     # --- api
@@ -380,10 +381,10 @@ def build():
     for i, (x, y, yaw, ap, tono, pol) in enumerate([(-2.05, 1.75, -40, (13, 17), .15, False), (1.75, 2.15, 205, (20, 12), .55, False), (2.55, -1.0, 118, (11, 14), .3, True), (-.15, -2.45, 172, (16, 30), .75, False), (-2.75, -1.15, 62, (14, 10), .4, True)]):
         ape(M, x, y, .03, math.radians(yaw), .19, 40 + i, ap, tono, appoggia=bordo_vicino, polline=pol)
     # --- luce: softbox in alto a sinistra + ambiente
-    ambiente('interior', .42); zl.area((-5.5, 6, 6.5), (0, 0, 0), 2.2, 1250, (1, .93, .82)); zl.area((-1.2, 1.6, 13), (0, 0, 0), 3, 620, (1, .95, .88))
+    ambiente('interior', .42); zl.area((-5.5, 6, 6.5), (0, 0, 0), 2.2, 1250, (1, .93, .82)); zl.area((-1.2, 1.6, 13), (0, 0, 0), 3, 800, (1, .95, .88))
     for x, y, r in ((4.5, 5.5, 0), (-6.5, -3.5, 0), (5.5, -5.5, 0)): a = zl.area((x, y, 15), (x * .4, y * .4, 0), 1.6, 110, (1, .97, .92)); a.data.shape = 'RECTANGLE'; a.data.size_y = 2.6
     zl.camera(15)
 
 
 if __name__ == '__main__':
-    zl.main(20, build, spp=(16, 24, 48), details=[(500, 500, 240)])
+    zl.main(20, build, spp=(14, 14, 32), details=[(500, 500, 240)])

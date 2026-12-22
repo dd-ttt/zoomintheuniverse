@@ -228,11 +228,11 @@ def ground(x0, y0, w, n):
         lab, fld = G['lab'][I], G['field'][I]; n1, n2, n3, n4 = fbm(X, Y, 120, 1), fbm(X, Y, 28, 11), fbm(X, Y, 6, 21, 3), noise(X, Y, .9, 31); n5 = noise(X * .8 + Y * .6, Y * .8 - X * .6, .37, 32)
         # campi
         t = ftype[fld]; a = fang[fld] + .006 * n1; u = X * np.cos(a) + Y * np.sin(a); fr = np.sin(u * 2 * np.pi / 3.4 + .4 * n3) * .5 + .5; tr = np.exp(-((((u + 400) % 58) - 29) ** 2) / 2.5) + np.exp(-((((u + 407) % 58) - 29) ** 2) / 2.5)
-        pal = np.stack([rgb(h) for h in ('#64733c', '#7f7a50', '#6a5945', '#5f713d', '#727749')]); C = pal[t] * (1 + .12 * ftin[fld])[..., None]
+        pal = np.stack([rgb(h) for h in ('#5f723a', '#79774c', '#675843', '#5a6f3a', '#6c7545')]); C = pal[t] * (1 + .12 * ftin[fld])[..., None]
         C = C * (1 - .20 * np.where(t == 0, .1, 1) * (fr - .5) + .16 * n1 + .13 * n2 + .10 * n3)[..., None]; C = mix(C, C * .62 + rgb('#5a4a30') * .25, tr * (t != 0) * .7); C = mix(C, rgb('#75733f'), smooth(.1, .7, n2 + n1) * (t == 0) * .5)
         fe = S(G['fedge']); C = mix(C, rgb('#55613a'), smooth(6, 1.5, fe + 4 * n3 + 2 * n2) * .85); bm = .5 * n3 + .5 * fr * (t != 0)
         # prati privati e parco
-        gr = rgb('#5c773a') * np.stack([1 + .16 * n1 + .15 * n2, 1 + .08 * n1 + .09 * n2, 1 + .10 * n1 + .10 * n2], -1); lw = gr * (1 + .09 * n3 + .13 * n4 + .15 * n5)[..., None]; dz = smooth(.98, 1.08, noise(X, Y, .8, 33) + .1 * n5) * smooth(.25, .6, fbm(X, Y, 22, 34, 3)); lw = mix(lw, rgb('#d6d6c2'), dz * .6)
+        gr = rgb('#587634') * np.stack([1 + .16 * n1 + .15 * n2, 1 + .08 * n1 + .09 * n2, 1 + .10 * n1 + .10 * n2], -1); lw = gr * (1 + .09 * n3 + .13 * n4 + .15 * n5)[..., None]; dz = smooth(.98, 1.08, noise(X, Y, .8, 33) + .1 * n5) * smooth(.25, .6, fbm(X, Y, 22, 34, 3)); lw = mix(lw, rgb('#d6d6c2'), dz * .6)
         ti = tint[lab]; sw_ = np.sign(np.sin((X * np.cos(mang[lab]) + Y * np.sin(mang[lab])) * np.pi / mper[lab])); L_ = lw * (1 + .055 * sw_ * mstr[lab])[..., None] * np.stack([1 + .16 * ti, 1 + .05 * ti, 1 - .1 * ti], -1)
         L_ = mix(L_, rgb('#8c8353') * (1 + .2 * n3)[..., None], smooth(.15, .85, n2 * .9 + .35 * ti + .3 * n1) * np.where(lab == 1, .15, .6)); L_ = mix(L_, rgb('#6c5a3e'), smooth(9, 2, S(G['dh']) + 5 * n3) * .5); C = mix(C, L_, lab > 0)
         pk = S(G['park']); sp = np.sin((X * .35 + Y * .94) * np.pi / 11); K_ = lw * (1 + .035 * np.sign(sp))[..., None]; K_ = mix(K_, rgb('#85834a') * (1 + .15 * n3)[..., None], smooth(.25, .9, n2 + .5 * n1) * .5)
@@ -509,7 +509,7 @@ def groundplane(name, x0, y0, w, n, z):
 # ------------------------------------------------------------------ scena
 def build():
     import bpy
-    s = zl.reset(4); R = random.Random(4); r = np.random.default_rng(4); plan(); trim(); zl.world_color('#a9c1e2', .74); zl.sun((-1, .92, 1.25), 4.6, .6, (1, .93, .82)); M = materials(); col = bpy.context.collection; s.view_settings.exposure = .28
+    s = zl.reset(4); R = random.Random(4); r = np.random.default_rng(4); plan(); trim(); zl.world_color('#a9c1e2', .74); zl.sun((-1, .92, 1.25), 4.6, .6, (1, .93, .82)); M = materials(); col = bpy.context.collection; s.view_settings.exposure = .08
     H = G['houses']; V = vegetation(M['leaf'], None, M['petal']); V['tree'] = V['tree'][:7] * 3 + V['tree'][7:]
 
     def inst(me, x, y, z=0., rot=None, sc=1., c=None):
@@ -643,7 +643,7 @@ def build():
 
 def post(a, x, y, w):
     """velo d'aria: neri appena sollevati e azzurrati, come in una vera foto aerea"""
-    l = np.clip(a, 0, 1) ** 2.2; l = l * .975 + np.array([.0075, .0095, .0125]); return np.clip(l, 0, 1) ** (1 / 2.2)
+    l = np.clip(a, 0, 1) ** 2.2; l = l * .985 + np.array([.0045, .006, .0085]); return np.clip(l, 0, 1) ** (1 / 2.2)
 
 
 if __name__ == '__main__':
