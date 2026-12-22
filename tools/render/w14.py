@@ -348,7 +348,7 @@ def vesti(versione=1):
     for t, q in zip(T, P[1]): v = mag[0]; q[:, 1] += SC * t * .55 * ss(3.8, .5, v[:, 1]) * (1 + .35 * np.sin(v[:, 0] * 1.7)); q[:, 0] += SC * t * .10 * ss(3.8, .5, v[:, 1])          # la schiena della maglietta è risalita: si creano pieghe in vita
     def pin(v, f, extra): n = normali(v, f); return np.maximum(np.clip((-.45 - n[:, 2]) / .3, 0, 1), extra)
     v, w, f = pan[:3]; R1, k1 = simula(b, sc, P[2], w, f, pin(v, f, np.clip((v[:, 1] - 1.0) / .3, 0, 1)), [(P[0], Fb, fr)], fr=fr, bending_stiffness=90, mass=.35, shrink_min=-.01)
-    v, w, f = mag[:3]; a = np.concatenate([q for q in anelli(f) if v[q, 1].mean() > 6.2 and abs(v[q, 0].mean()) < 1]); d = cKDTree(v[a]).query(v)[0]; R0, k0 = simula(b, sc, P[1], w, f, pin(v, f, .55 * ss(.30, .15, d)), [(P[0], Fb, fr), (R1, pan[2], k1)], fr=fr, bending_stiffness=13, shrink_min=-.055, vento=2.2)
+    v, w, f = mag[:3]; a = np.concatenate([q for q in anelli(f) if v[q, 1].mean() > 6.2 and abs(v[q, 0].mean()) < 1]); d = cKDTree(v[a]).query(v)[0]; R0, k0 = simula(b, sc, P[1], w, f, pin(v, f, .55 * ss(.30, .15, d)), [(P[0], Fb, fr), (R1, pan[2], k1)], fr=fr, bending_stiffness=9, shrink_min=-.115, vento=3.5)
     return [R0[-1], R1[-1]]
 
 
@@ -566,7 +566,7 @@ def peluria(b, sc, testa, arti, bordi, seme=3):
     X, RR = [], []
     for B in bordi:
         sg = B['sg']; w0, w1 = B['x'][0], B['x'][-1]; esterno = (lambda q: q if sg > 0 else 1 - q)          # 0 = angolo interno
-        for sopra, n in ((True, 105), (False, 58)):
+        for sopra, n in ((True, 84), (False, 50)):
             u = np.sort(r.uniform(.13, .985, n)); u += .0055 * np.sin(u * 118 + 1); q = u if sg > 0 else 1 - u; x = w0 + (w1 - w0) * q; ym = np.interp(x, B['x'], B['su' if sopra else 'giu']); y = ym + (.0022 if sopra else -.0026) + r.normal(0, .0005, n); z = np.maximum(B['Q'](x, y), B['Q'](x, y + (.0030 if sopra else -.0020))); z = np.where(z > 0, z, B['zb'](x, y) + .002); L = (np.interp(u, (0, .3, .75, 1), (.011, .018, .022, .018)) if sopra else np.interp(u, (0, .5, 1), (.005, .009, .011))) * r.uniform(.60, 1.12, n); s = t[..., 0]; fan = ((q - .5) * 1.5 + r.normal(0, .14, n))[:, None] + .25 * np.sin(u * 90 + 1)[:, None] * s
             if sopra: dx, dy, dz = fan * .55 * s, -.22 * s + .84 * s ** 1.9, .92 * np.sin(1.35 * s)
             else: dx, dy, dz = fan * .6 * s, -.62 * s - .10 * s ** 2, .62 * s - .30 * s ** 2
@@ -574,7 +574,7 @@ def peluria(b, sc, testa, arti, bordi, seme=3):
     peli('ciglia', np.concatenate(X), np.concatenate(RR), mat_peli('ciglia', .95, .2, .35, var=.03))
     # barba corta e peluria del viso
     V, F, A = testa; R = A['riposo']; N = normali(V, F); ce = R[F].mean(1); giu = -fa.ey; K = 4; t = np.linspace(0, 1, K)[None, :, None]
-    dn = barba_densa(ce[:, 0], ce[:, 1]) * ((np.abs(ce[:, 0]) < .70) | (ce[:, 1] < -.5)) * (ce[:, 2] > -.80) * ss(-1.70, -1.15, ce[:, 1]) ; n = 17000; f, w = semina(V, F, dn, n, r); P, Nn, Q = su(V, F, f, w), norma(su(N, F, f, w)), su(R, F, f, w); d = giu + fa.ex * (np.sign(Q[:, 0]) * .25 * (np.abs(Q[:, 0]) > .1))[:, None] + r.normal(0, .35, P.shape); peli('barba', pianta(P, Nn, d, r.uniform(.0040, .0092, n), np.radians(r.uniform(22, 55, n)), .15), np.repeat([[.00027, .00026, .00023, .00015]], n, 0) * r.uniform(.7, 1.15, n)[:, None], mat_peli('barba', .80, .35, .35, var=.14))
+    dn = barba_densa(ce[:, 0], ce[:, 1]) * ((np.abs(ce[:, 0]) < .70) | (ce[:, 1] < -.5)) * (ce[:, 2] > -.80) * ss(-1.58, -1.12, ce[:, 1]) ** 1.5 ; n = 17000; f, w = semina(V, F, dn, n, r); P, Nn, Q = su(V, F, f, w), norma(su(N, F, f, w)), su(R, F, f, w); d = giu + fa.ex * (np.sign(Q[:, 0]) * .25 * (np.abs(Q[:, 0]) > .1))[:, None] + r.normal(0, .35, P.shape); peli('barba', pianta(P, Nn, d, r.uniform(.0040, .0092, n), np.radians(r.uniform(22, 55, n)), .15), np.repeat([[.00027, .00026, .00023, .00015]], n, 0) * r.uniform(.7, 1.15, n)[:, None], mat_peli('barba', .80, .35, .35, var=.14))
     dn = (ce[:, 2] > -.8) * (ce[:, 1] < .7) * (ce[:, 1] > -1.4) * (1 - A['labbra'][F].mean(1)) * 1.0; n = 9000; f, w = semina(V, F, dn, n, r); P, Nn, Q = su(V, F, f, w), norma(su(N, F, f, w)), su(R, F, f, w); peli('lanugine', pianta(P, Nn, giu * .7 + fa.ex * np.sign(Q[:, :1]) * .7 + r.normal(0, .3, P.shape), r.uniform(.004, .010, n), np.radians(r.uniform(15, 40, n)), .2), np.repeat([[.00006, .00005, .00004, .00003]], n, 0), mat_peli('lanugine', .16, .3, .4, var=.05))
     # braccia e gambe
     V, F, A = arti; R = A['riposo'] + occhi_rif(b); N = normali(V, F); ce = R[F].mean(1); nr = normali(R, F)[F].mean(1); K = 6; t = np.linspace(0, 1, K)[None, :, None]; X, RR = [], []

@@ -7,7 +7,7 @@ Parti dall'Universo e zoomi sempre più dentro:
 
 Ci sono anche dei **bivi** 🔀:
 - dalla 🌍 Terra puoi tuffarti nel 🌊 **Oceano** → 🦠 **Plancton** → e arrivi alla 🟢 Cellula;
-- dalla 🏘️ Città puoi zoomare su un bambino sdraiato nel parco: 🧒 **Corpo umano** → 🩸 **Sangue** → e arrivi al 🧬 DNA.
+- dalla 🏘️ Città puoi zoomare su una persona sdraiata nel parco: 🧍 **Corpo umano** → 🩸 **Sangue** → e arrivi al 🧬 DNA.
 
 Altri mondi, dietro i segnalini rotondi (toccali e ci voli dentro): 🌕 Luna, 🌋 Vulcano e ❄️ Fiocco di neve sulla Terra, 🪐 Marte nel Sistema solare, ⚫ Buco nero al centro della Galassia, 🐝 Alveare e 🐜 Formicaio nel Giardino, 👁️ Occhio sul Corpo umano.
 
@@ -64,7 +64,7 @@ python tools/render/w3.py final     # crea img/3*.webp
 
 Le texture della Terra vanno messe in `tools/render/tex/`: arrivano dal pacchetto npm `three-globe` (cartelle `example/img` e `example/clouds`).
 
-**Crediti**: superficie e rilievo della Terra da immagini NASA (Visible Earth / Blue Marble), nuvole dal progetto `webgl-earth` di turban; luci ambientali CC0 di Poly Haven, incluse in Blender. Tutto il resto è generato dagli script di questo progetto.
+**Crediti**: superficie e rilievo della Terra da immagini NASA (Visible Earth / Blue Marble), nuvole dal progetto `webgl-earth` di turban; luci ambientali CC0 di Poly Haven, incluse in Blender; anatomia di base e pelle della persona da asset CC0 di MakeHuman. Tutto il resto è generato dagli script di questo progetto.
 
 Per aggiungere un mondo: aggiungi una scena **in fondo** a `js/scenes.js` (così i link dei segreti già condivisi restano validi) con `portals` e `items`, crea la sua immagine con `tools/render/wN.py`, aggiungi i primi piani in `js/photos.js`, aggiungi un portale verso di lei in un mondo esistente, poi la sua traduzione inglese in `SCENES_EN` dentro `js/i18n.js`.
 
@@ -73,7 +73,7 @@ Per aggiungere un mondo: aggiungi una scena **in fondo** a `js/scenes.js` (così
 ## 🇬🇧 English
 
 **Zoom into the Universe** is an endless-zoom website with 24 photorealistic 3D worlds, for kids and grown-ups.
-Universe → Galaxy → Solar System → Earth → City → Garden → Ladybug → Cell → DNA → Atom → Nucleus → Quark → … and inside the quark, the Universe again. With forks: from Earth dive into the Ocean → Plankton → Cell, or from the City zoom onto a kid in the park → Human body → Blood → DNA.
+Universe → Galaxy → Solar System → Earth → City → Garden → Ladybug → Cell → DNA → Atom → Nucleus → Quark → … and inside the quark, the Universe again. With forks: from Earth dive into the Ocean → Plankton → Cell, or from the City zoom onto a person lying in the park → Human body → Blood → DNA.
 
 Find the 72 hidden objects, read a fun fact for every world, try the timed challenge, and hide your own secrets: pick an emoji and a message, zoom anywhere, tap to hide it, then send the link to a friend.
 
