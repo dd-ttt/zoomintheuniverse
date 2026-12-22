@@ -254,7 +254,7 @@ def viso(n=161):
     bpy.data.objects.remove(o); return [Z.astype(np.float32)]
 
 
-def forma(seme=22, versione=2):
+def forma(seme=22, versione=3):
     """Superficie della pelle: palpebre appoggiate sul bulbo + viso anatomico. Ritorna le reti già pronte per Blender."""
     NU = 900; su, gi = curva(SOPRA, NU), curva(SOTTO, NU - 40); C = np.vstack([su, gi[::-1][1:-1]]); n = len(C)         # anello orario del bordo
     for _ in range(3): C = gaussian_filter1d(C, 1.5, axis=0, mode='wrap')
@@ -277,10 +277,10 @@ def forma(seme=22, versione=2):
     Zv = memo(viso)[0]; q = np.linspace(-7.8, 7.8, len(Zv)); QX, QY = np.meshgrid(q, q); buco = (np.hypot(QX / 3.6, (QY - .05) / 1.55) < 1) | ~np.isfinite(Zv); w = (~buco).astype(float); A = np.where(buco, 0, Zv); g1 = gaussian_filter(A, 6) / np.maximum(gaussian_filter(w, 6), 1e-3); Zv = gaussian_filter(np.where(buco, g1 - .35, Zv), 3.2)
     F = map_coordinates(Zv, [(y + 7.8) / 15.6 * (len(q) - 1), (x + 7.8) / 15.6 * (len(q) - 1)], order=1, mode='nearest') - 3.86 - .85 * np.exp(-((x + 3.3) / 1.2) ** 2 - ((y + .2) / .9) ** 2)
     pi = Linea(PIEGA); dk, tk = pi(X); f = ss(.0, .16, tk) * (1 - ss(.86, 1.0, tk)); sopra = np.clip(dk, 0, 9)
-    piega = np.where(dk > 0, .02 + (.22 + .10 * np.sin(np.pi * np.clip(tk, 0, 1))) * (1 - np.exp(-sopra / .11)) + .10 * (1 - np.exp(-sopra / .6)), -.065 * np.exp(dk / .10)) * f * (y > 0)
+    piega = np.where(dk > 0, .01 + (.20 + .10 * np.sin(np.pi * np.clip(tk, 0, 1))) * (1 - np.exp(-sopra / .16)) + .10 * (1 - np.exp(-sopra / .6)), -.065 * np.exp(dk / .10)) * f * (y > 0)
     Z = smax(L + piega, F, .55)
     # --- solchi: pieghe secondarie, sotto l'occhio, zampe di gallina leggere
-    solchi = [([(300, 338), (400, 300), (510, 285), (620, 290), (720, 318), (800, 358)], .022, .045), ([(330, 392), (420, 366), (510, 357), (600, 361), (690, 380)], .010, .025), ([(262, 430), (330, 386), (410, 352), (500, 339), (590, 341), (690, 362), (760, 392)], .012, .022),
+    solchi = [([(300, 338), (400, 300), (510, 285), (620, 290), (720, 318), (800, 358)], .010, .08), ([(330, 392), (420, 366), (510, 357), (600, 361), (690, 380)], .010, .025), ([(262, 430), (330, 386), (410, 352), (500, 339), (590, 341), (690, 362), (760, 392)], .012, .022),
               ([(196, 566), (250, 606), (330, 650), (430, 684), (540, 696), (650, 688)], .034, .07), ([(214, 596), (290, 660), (390, 712), (500, 738), (610, 738)], .032, .10), ([(330, 622), (430, 652), (530, 664), (640, 655), (720, 628)], .014, .028), ([(420, 640), (520, 676), (640, 674), (740, 636), (800, 590)], .012, .022),
               ([(858, 502), (900, 520), (950, 548)], .022, .03), ([(862, 484), (910, 482), (965, 490)], .018, .03), ([(850, 520), (890, 552), (930, 594)], .016, .03), ([(866, 470), (910, 452), (958, 440)], .012, .028), ([(160, 536), (128, 548), (90, 566)], .02, .035), ([(560, 716), (660, 708), (760, 668)], .012, .03)]
     r0 = np.random.default_rng(5)
@@ -328,7 +328,7 @@ def pelle_mappe(N=5120, seme=3):
         return o / o.std()
     solco = lambda n, a=.8, b=2.3: ss(a, b, n)      # solo le creste del rumore: tratti che nascono e muoiono, niente anelli
     # --- rete di linee: primarie lungo la piega della pelle, secondarie incrociate (losanghe), e un reticolo più fitto sulla palpebra
-    prof = lambda s, k: np.clip(.62 + .42 * nube(s, k), .08, 1.5)      # la profondità cambia da zona a zona
+    prof = lambda s, k: np.clip(.72 + .28 * nube(s, k), .15, 1.4)      # la profondità cambia da zona a zona
     A = solco(lic(1.25, .10, 24, 1, 21)) * prof(26, 31); B1 = solco(lic(.95, .85, 13, 2, 17)) * prof(18, 32); B2 = solco(lic(.95, -.75, 13, 3, 17)) * prof(18, 33); F1 = solco(lic(.60, .35, 7, 4)) * prof(12, 34); F2 = solco(lic(.60, -.5, 6, 5)) * prof(12, 35)
     L = solco(lic(.85, .03, 34, 6, 35)) * prof(30, 36)
     H = -(.85 * A + .60 * B1 + .60 * B2) * (1 - .55 * lid) - .24 * (F1 + F2) - .85 * L * np.clip(lid + .6 * zampe, 0, 1)
@@ -338,11 +338,11 @@ def pelle_mappe(N=5120, seme=3):
         q = np.random.default_rng(k); m = int(1080 / passo); g = (np.stack(np.meshgrid(np.arange(m), np.arange(m)), -1).reshape(-1, 2) + q.uniform(-.48, .48, (m * m, 2)) + [.5, .5] * 1) * passo - 40; n = N // 2; c = (np.arange(n, dtype=np.float32) + .5) / n * 1000; wx, wy = (nube(passo * 1.3, k + 1)[::2, ::2] * passo * .34, nube(passo * 1.3, k + 2)[::2, ::2] * passo * .34); t = cKDTree(g); E = np.empty((n, n), np.float32)
         for i in range(0, n, 128): D = t.query(np.stack([c[None] * .86 + wx[i:i + 128] + 60, c[i:i + 128, None] * 1.0 + wy[i:i + 128]], -1).reshape(-1, 2), 2, workers=3)[0]; E[i:i + 128] = (D[:, 1] - D[:, 0]).reshape(-1, n)
         return zoom2(1 - np.exp(-E / (passo * .20)), N)
-    I1, I2 = isole(8.5, 41), isole(4.6, 44); H += (1.35 * I1 * (1 - .75 * lid) + .62 * I2 * (.45 + .25 * lid + .30 * lid * np.clip(nube(28, 48), -1, 1))) * prof(24, 47); rete = rete + .45 * (1 - I1) * (1 - .7 * lid) + .22 * (1 - I2) * (.4 + .4 * lid); del I1, I2
+    I1, I2 = isole(8.5, 41), isole(4.6, 44); H += (.70 * I1 * (1 - .75 * lid) + .62 * I2 * (.45 + .25 * lid + .30 * lid * np.clip(nube(28, 48), -1, 1))) * prof(24, 47); rete = rete + .45 * (1 - I1) * (1 - .7 * lid) + .22 * (1 - I2) * (.4 + .4 * lid); del I1, I2
     # rughe sottili: poche, lunghe, lungo il contorno dell'occhio
     G = lic(4.2, 0, 85, 7, 21); R = np.exp(-(G / .13) ** 2) * np.clip(nube(45, 37) * .8 + .2, 0, 1.3) * np.clip(.95 * (1 - sopra) * np.exp(-((d - .85) / .75) ** 2) + 1.1 * zampe + .5 * sopra * np.exp(-((dp - .1) / .35) ** 2), 0, 1.2); H -= 1.5 * R; rete = rete + .5 * R
     del A, B1, B2, F1, F2, L, G
-    H += .12 * nb(.45, 8) + .11 * nb(1.1, 10) + .30 * nb(2.6, 9) * (1 - .5 * lid) + .55 * nube(8, 38) + 1.0 * nube(22, 39)
+    H += .12 * nb(.45, 8) + .11 * nb(1.1, 10) + .13 * nb(2.6, 9) * (1 - .5 * lid) + .28 * nube(8, 38) + .8 * nube(22, 39)
     # --- pori: grandi sulla guancia e accanto al naso, rari e minuscoli sulla palpebra
     po = np.zeros((N, N), np.float32); Lb, Zb = base[1], base[2]
     def pori(n, r0, r1, forza, soglia, k):
@@ -353,7 +353,7 @@ def pelle_mappe(N=5120, seme=3):
             yy = (np.arange(y0, y1) + .5) / u - y; xx = (np.arange(x0, x1) + .5) / u - x; cc, sn = math.cos(c), math.sin(c); p = (xx[None] * cc - yy[:, None] * sn) / e; s = (xx[None] * sn + yy[:, None] * cc) * 1.05; q2 = (p * p + s * s) / (a * a)
             po[y0:y1, x0:x1] = np.maximum(po[y0:y1, x0:x1], f * np.exp(-q2 ** 1.25)); H[y0:y1, x0:x1] += .16 * f * a * np.exp(-(np.sqrt(q2) - 1.6) ** 2 / .22)
         return P
-    pori(3600, 1.3, 3.0, .95, .88, 51); pori(24000, .5, 1.15, .55, .45, 52); H -= 1.9 * po
+    pori(4600, 1.2, 2.8, 1.0, .88, 51); pori(24000, .5, 1.15, .55, .45, 52); H -= 1.9 * po
     # --- colore
     esaf = lambda h: esa(h).astype(np.float32); C = np.empty((N, N, 3), np.float32); C[:] = esaf('#c8906c')
     def velo(m, col): nonlocal C; m = np.clip(m, 0, 1)[..., None]; C += (esaf(col) - C) * m
@@ -390,7 +390,7 @@ def vene(seme=9, px=3000, R=3.7):
     """Capillari della congiuntiva: rami tortuosi che partono dai canti e si assottigliano verso l'iride."""
     from PIL import ImageDraw
     r = np.random.default_rng(seme); strati = []
-    for prof, (nn, w0, sf, inten) in enumerate(((24, 9, 8, .40), (64, 4.5, 1.8, .75), (105, 2.2, .75, .80))):
+    for prof, (nn, w0, sf, inten) in enumerate(((34, 11, 9, .50), (80, 5.5, 1.8, .85), (90, 2.4, .8, .80))):
         im = Image.new('L', (px, px), 0); d = ImageDraw.Draw(im)
         def ramo(x, y, a, w, liv):
             n = int(r.uniform(60, 170) / (1 + .5 * liv)); cur = 0; ww = w
@@ -408,6 +408,11 @@ def vene(seme=9, px=3000, R=3.7):
 def iride_file(v): C, H = iride(); return C[::-1], H[::-1]
 
 
+def ombra(W):
+    """Ombra di contatto delle palpebre e delle ciglia sul bulbo."""
+    a, b = Linea(SOPRA)(W)[0], Linea(SOTTO)(W)[0]; return (.50 * np.exp(-np.clip(-a, 0, 9) / .20) + .16 * np.exp(-np.clip(-a, 0, 9) / .55) + .22 * np.exp(-np.clip(b, 0, 9) / .10)).clip(0, .8)
+
+
 def bulbo(r):
     # --- superficie esterna: vetro della cornea che sfuma nella sclera
     rg = np.r_[0.0005, np.linspace(.03, 1.2, 40), np.linspace(1.22, 1.62, 40), np.linspace(1.65, 3.9, 110)]; th = np.arange(720) / 720 * TAU; X = (rg[:, None] * np.cos(th)).ravel(); Y = (rg[:, None] * np.sin(th)).ravel(); q = np.hypot(X, Y)
@@ -416,22 +421,22 @@ def bulbo(r):
     pl = np.exp(-((np.hypot(X + 1.55, (Y + .15) * .9) - 1.05) / .085) ** 2) * ss(-2.25, -2.5, X) * np.exp(-((Y + .25) / .55) ** 2); e = np.hypot((X + 3.02 + .05 * fbm(W, 8, 5, 2)) / .37, (Y + .27 - .12 * (X + 3.0) + .03 * fbm(W, 9, 5, 2)) / .20); ca = np.exp(-e ** 2.6); bern = fbm(W, 5, 11, 3); Z += .11 * pl + ca * (.21 + .060 * bern + .024 * fbm(W, 6, 30, 2))
     k = Nodi('sclera', rough=.10, sss=1, sss_radius=(1, .5, .35), sss_scale=.10, coat=.7); p = k.pos(); (iv,), _ = immagine_file('vene', vene, 9); ve = k.img(iv, k.vadd(k.scala(p, (1 / 7.4, 1 / 7.4, 0)), (.5, .5, 0)), 'Linear', 'EXTEND'); car, pli = k.attr('car'), k.attr('plica')
     sx = k.n('SeparateXYZ', {0: p}); rad = k.n('VectorMath', {0: k.scala(p, (1, 1, 0))}, operation='LENGTH').outputs['Value']; bo = k.add(rad, k.mul(k.math('SUBTRACT', k.noise(p, 3.5, 4), .5), .11))
-    c = k.mix(k.noise(p, 1.4, 4), '#d9cdc2', '#ebe3d9'); c = k.mix(k.rng(rad, 1.42, 1.95, .45, 0), c, '#b4bdc1'); c = k.mix(k.rng(rad, 2.0, 3.3, 0, .55), c, '#d49c8a'); c = k.mix(k.mul(k.rng(k.noise(p, 5, 5, .7), .42, .75), .30), c, '#d3937f'); c = k.mix(k.rng(k.noise(p, 2.2, 5, .6), .55, .75, 0, .20), c, '#d8c79a')
+    c = k.mix(k.noise(p, 1.4, 4), '#d9cdc2', '#ebe3d9'); c = k.mix(k.rng(rad, 1.42, 1.95, .45, 0), c, '#b4bdc1'); c = k.mix(k.rng(rad, 1.9, 3.2, 0, .62), c, '#d6a08c'); c = k.mix(k.mul(k.rng(k.noise(p, 5, 5, .7), .42, .75), .30), c, '#d3937f'); c = k.mix(k.rng(k.noise(p, 2.2, 5, .6), .55, .75, 0, .20), c, '#d8c79a')
     c = k.mix(k.math('MINIMUM', k.mul(ve, 1.25), .9), c, '#a62f28'); c = k.mix(k.rng(sx.outputs[0], -2.40, -2.95, 0, .80), c, k.mix(k.noise(p, 8, 4), '#c0645a', '#d98d80')); c = k.mix(k.mul(pli, .6), c, '#cf7a70'); c = k.mix(k.rng(car, .0, .6, 0, .85), c, k.mix(k.rng(k.noise(p, 12, 5, .65), .30, .70), '#c4685b', '#e2a593')); c = k.mix(k.rng(bo, 1.54, 1.34, 0, .88, True), c, '#4c5d66')
-    k.bsdf(Base_Color=c, Normal=k.bump(k.add(k.mul(ve, .6), k.mul(k.noise(p, 26, 3), .25), k.mul(k.mul(k.noise(p, 34, 4), car), 1.6)), .25, .012))
-    g = k.n('BsdfGlass', {'Color': '#ffffff', 'Roughness': 0.0, 'IOR': 1.376}); g = k.vetro(g.outputs[0], '#f4f7f8'); mm = k.shader(k.n('MixShader', {0: k.rng(bo, 1.27, 1.47, 0, 1, True), 1: g, 2: k.b.outputs[0]}).outputs[0]); mesh('bulbo', np.c_[X, Y, Z], griglia(len(rg), 720), mm, {'car': ca, 'plica': pl})
+    c = k.mix(k.attr('ombra'), c, '#4a2c26'); k.bsdf(Base_Color=c, Normal=k.bump(k.add(k.mul(ve, .6), k.mul(k.noise(p, 26, 3), .25), k.mul(k.mul(k.noise(p, 34, 4), car), 1.6)), .25, .012))
+    g = k.n('BsdfGlass', {'Color': '#ffffff', 'Roughness': 0.0, 'IOR': 1.376}); g = k.vetro(g.outputs[0], '#f4f7f8'); mm = k.shader(k.n('MixShader', {0: k.rng(bo, 1.27, 1.47, 0, 1, True), 1: g, 2: k.b.outputs[0]}).outputs[0]); mesh('bulbo', np.c_[X, Y, Z], griglia(len(rg), 720), mm, {'car': ca, 'plica': pl, 'ombra': ombra(W)})
     # --- iride con rilievo reale
     (im, ih), lim = immagine_file('iride', iride_file, 1); H = np.asarray(Image.open(bpy.path.abspath(ih.filepath)), np.float32)[::-1] / 65535 * (lim[1][1] - lim[1][0]) + lim[1][0]; na, nr = 2049, 300; a = np.linspace(0, TAU, na); q = np.linspace(0, 1, nr) ** .9; Rg = .575 + (1.46 - .575) * q
     hs = gaussian_filter(H, (3, 3), mode=('nearest', 'wrap')); hh = hs[np.minimum((q * 1023).astype(int), 1023)][:, (np.linspace(0, 8191, na)).astype(int) % 8192]; hh[:, -1] = hh[:, 0]
     z = (-.40 + .055 * np.sin(np.pi * np.clip(q * 1.1, 0, 1)))[:, None] + .075 * hh
     V = np.stack([Rg[:, None] * np.cos(a), Rg[:, None] * np.sin(a), z], -1).reshape(-1, 3); uv = np.stack([np.broadcast_to(a / TAU, (nr, na)), np.broadcast_to(q[:, None], (nr, na))], -1).reshape(-1, 2)
-    k = Nodi('iride', rough=.45, sss=.20, sss_radius=(.6, .8, 1), sss_scale=.02); u = k.uv(); k.bsdf(Base_Color=k.n('HueSaturation', {'Color': k.img(im, u, 'Linear', 'EXTEND'), 'Saturation': .92, 'Value': 1.4}).outputs[0], Specular_IOR_Level=.30, Normal=k.bump(k.img(ih, u, 'Linear', 'EXTEND'), .55, .075 * (lim[1][1] - lim[1][0]))); mesh('iride', V, griglia(nr, na, False), k.m, uv=uv)
+    k = Nodi('iride', rough=.45, sss=.20, sss_radius=(.6, .8, 1), sss_scale=.02); u = k.uv(); k.bsdf(Base_Color=k.mix(k.attr('ombra'), k.n('HueSaturation', {'Color': k.img(im, u, 'Linear', 'EXTEND'), 'Saturation': .92, 'Value': 1.22}).outputs[0], '#05080c'), Specular_IOR_Level=.30, Normal=k.bump(k.img(ih, u, 'Linear', 'EXTEND'), .55, .075 * (lim[1][1] - lim[1][0]))); mesh('iride', V, griglia(nr, na, False), k.m, {'ombra': ombra(V[:, :2])}, uv=uv)
     # fondo nero dietro la pupilla
     k = Nodi('fondo', '#010101', rough=1); k.bsdf(Specular_IOR_Level=0); a = np.linspace(0, TAU, 64, endpoint=False); mesh('fondo', np.c_[1.45 * np.cos(a), 1.45 * np.sin(a), 0 * a - .9], np.arange(64)[None], k.m)
 
 
 # ================================================================ ciglia, sopracciglio, peluria
-FILE = [(True, 108, 2.0, .0122, 1), (True, 56, 1.45, .0098, 2), (False, 62, 1.15, .0088, 3), (False, 30, .75, .0070, 4)]      # (sopra?, numero, lunghezza, raggio, seme)
+FILE = [(True, 92, 2.05, .0118, 1), (True, 50, 1.40, .0094, 2), (False, 62, 1.15, .0088, 3), (False, 30, .75, .0070, 4)]      # (sopra?, numero, lunghezza, raggio, seme)
 
 
 def radici_ciglia(G):
@@ -447,14 +452,14 @@ def ciglia(r, G, R):
     C, N = G['orlo'], G['N']; mh = Nodi('ciglia', rough=.32); rn = mh.n('HairInfo').outputs['Random']; mh.bsdf(Base_Color=mh.mix(mh.attr('t'), mh.mix(rn, '#0c0705', '#1d100a'), mh.mix(rn, '#22130b', '#4a2c19')), Specular_IOR_Level=.6, Coat_Weight=.2)
     K = 22; t = np.linspace(0, 1, K)
     for (su, _, lun, ra, seme), P, i in zip(FILE, R, G['fili']):
-        r = np.random.default_rng(seme + 40); m = len(P); x = P[:, 0]; f = np.clip((x + 2.5) / 5.7, 0, 1); L = lun * (.52 + .48 * np.sin(np.pi * np.clip(.10 + .70 * f, 0, 1)) ** .8 + (.10 if su else .05) * f) * r.uniform(.78, 1.10, m); corte = r.random(m) < .12; L[corte] *= r.uniform(.35, .65, corte.sum())
+        r = np.random.default_rng(seme + 40); m = len(P); x = P[:, 0]; f = np.clip((x + 2.5) / 5.7, 0, 1); L = lun * (.52 + .48 * np.sin(np.pi * np.clip(.10 + .70 * f, 0, 1)) ** .8 + (.10 if su else .05) * f) * r.uniform(.70, 1.12, m); corte = r.random(m) < .14; L[corte] *= r.uniform(.35, .65, corte.sum())
         ver = math.pi / 2 if su else -math.pi / 2; dv = (np.arctan2(N[i, 1], N[i, 0]) - ver + np.pi) % TAU - np.pi; s = 1 if su else -1
-        b0 = ver + .60 * dv - s * (np.clip(x, -3, 3) * .20 + .05) + r.normal(0, .13 if su else .22, m); fuori = r.random(m) < .08; b0[fuori] += r.normal(0, .35, fuori.sum())
-        cur = -s * (.10 + .16 * np.clip(x / 2.5, -1, 1)) + r.normal(0, .16, m); onda = r.normal(0, .06, (m, 1)) * np.sin(t[None] * r.uniform(3, 7, (m, 1)) + r.uniform(0, 6, (m, 1)))      # curva laterale e piccole irregolarità
+        b0 = ver + .60 * dv - s * (np.clip(x, -3, 3) * .13 + .05) + r.normal(0, .13 if su else .22, m); fuori = r.random(m) < .08; b0[fuori] += r.normal(0, .35, fuori.sum())
+        cur = -s * (.06 + .42 * np.clip(x / 2.5, -1, 1)) + r.normal(0, .26, m); onda = r.normal(0, .06, (m, 1)) * np.sin(t[None] * r.uniform(3, 7, (m, 1)) + r.uniform(0, 6, (m, 1)))      # curva laterale e piccole irregolarità
         a0 = np.radians(r.normal(84 if su else 78, 8, m)); a1 = np.radians(r.normal(12 if su else 22, 11, m)); al = a0[:, None] + (a1 - a0)[:, None] * t[None] ** (.80 if su else .72); be = b0[:, None] + cur[:, None] * t[None] + onda
         D = np.stack([np.cos(al) * np.cos(be), np.cos(al) * np.sin(be), np.sin(al)], -1) * L[:, None, None] / (K - 1); Q = np.cumsum(np.concatenate([np.zeros((m, 1, 3)), D[:, :-1]], 1), 1)
         # a ciuffi: le punte vicine si cercano, ma ognuna a modo suo
-        g = np.cumsum(r.random(m) < (.38 if su else .30)); T = P + Q[:, -1]; Tm = np.stack([np.bincount(g, T[:, j]) / np.maximum(np.bincount(g), 1) for j in range(3)], 1)[g]; w = r.uniform(.0, .85, m) ** 1.2; w[fuori | corte] = 0; Q = P[:, None] + Q + ((Tm - T) * w[:, None])[:, None] * (t ** 1.6)[None, :, None]; Q[:, 0, 2] -= .02; Q[:, :, 2] -= .035
+        g = np.cumsum(r.random(m) < (.34 if su else .30)); T = P + Q[:, -1]; Tm = np.stack([np.bincount(g, T[:, j]) / np.maximum(np.bincount(g), 1) for j in range(3)], 1)[g]; w = r.uniform(.0, .85, m) ** 1.2; w[fuori | corte] = 0; Q = P[:, None] + Q + ((Tm - T) * w[:, None])[:, None] * (t ** 1.6)[None, :, None]; Q[:, 0, 2] -= .02; Q[:, :, 2] -= .035
         peli('ciglia', Q, ra * r.uniform(.72, 1.15, m)[:, None] * np.interp(t, [0, .12, .35, .8, 1], [.92, 1, .98, .52, .10])[None], mh.m)
 
 
@@ -487,7 +492,7 @@ def lacrima(G):
 # ================================================================ luce: una finestra vera, in alto a sinistra, che si riflette nella cornea
 def finestra(centro, largo, alto, forza):
     from mathutils import Vector
-    w, h = 576, 768; Y, X = np.mgrid[0:h, 0:w]; u, v = X / w, Y / h; q = np.stack([u * 3, v * 4], -1); cielo = np.stack([.70 + .28 * v, .84 + .15 * v, np.ones_like(v)], -1) * (1.0 + .28 * fbm(q, 2, 2.2, 5))[..., None]
+    w, h = 576, 768; Y, X = np.mgrid[0:h, 0:w]; u, v = X / w, Y / h; q = np.stack([u * 3, v * 4], -1); cielo = np.stack([.62 + .34 * v ** .7, .80 + .18 * v, np.ones_like(v)], -1) * (.62 + .55 * v + .34 * np.clip(fbm(q, 2, 2.4, 5), -.6, 1.4))[..., None]
     alb = v < .20 + .06 * fbm(np.stack([u * 5, 0 * u], -1), 3, 3, 5, .7) + .16 * np.exp(-((u - .78) / .13) ** 2) + .05 * np.exp(-((u - .15) / .10) ** 2); cielo[alb] = np.array([.10, .13, .08]) * np.clip(1 + .7 * fbm(q, 5, 26, 3), .1, 2)[alb][:, None]
     tel = np.minimum.reduce([np.abs(u - .5) * w / 12, np.abs(v - .56) * h / 9, np.minimum(u, 1 - u) * w / 20, np.minimum(v, 1 - v) * h / 20]); cielo *= gaussian_filter((tel > 1).astype(float), 1.0)[..., None]
     k = Nodi('finestra'); e = k.n('Emission', {0: k.img(immagine('finestra', cielo.clip(0, 2), True), k.uv(), 'Linear', 'EXTEND'), 1: forza}); m = k.shader(e.outputs[0]); m.cycles.emission_sampling = 'FRONT_BACK'
@@ -496,12 +501,12 @@ def finestra(centro, largo, alto, forza):
 
 def build():
     s = zl.reset(22); s.cycles.transparent_max_bounces = 24; s.cycles.adaptive_threshold = .02; s.cycles_curves.shape = 'THICK'; r = np.random.default_rng(22)
-    zl.world_color('#8d96a3', .42)
+    zl.world_color('#8d96a3', .42); s.view_settings.exposure = .26
     R = []; radici = lambda G: R.extend(radici_ciglia(G)) or R
     bulbo(r); G = pelle(radici); lacrima(G); ciglia(r, G, R); sopracciglio(r, G); peluria(r, G)
-    finestra((-7.4, 7.6, 7.2), 7.0, 9.0, 21)
-    for l in (zl.area((9, 2, 9), size=8, power=520, color=(1, .86, .74)), zl.area((-1, -11, 7), size=7, power=190, color=(1, .84, .74))): l.visible_glossy = False
+    finestra((-7.4, 7.6, 7.2), 7.0, 9.0, 25)
+    for l in (zl.area((9, 2, 9), size=8, power=880, color=(1, .86, .74)), zl.area((-1, -11, 7), size=7, power=190, color=(1, .84, .74))): l.visible_glossy = False
     zl.camera()
 
 
-if __name__ == '__main__': zl.main(22, build, details=[(500, 500, 240)])
+if __name__ == '__main__': zl.main(22, build, spp=(14, 18, 36), details=[(500, 500, 240)])
