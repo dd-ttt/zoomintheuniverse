@@ -81,57 +81,110 @@
   SCENES.forEach((sc, i) => sc.items.forEach((it, j) => { it.id = i + '-' + j; it.scene = i; ALL.push(it); }));
   const ITEM = Object.fromEntries(ALL.map(it => [it.id, it]));
 
-  // versioni realistiche dei mondi (js/real/N.js): sostituiscono il disegno, non portali e oggetti
-  SCENES.forEach((sc, i) => { const r = typeof REAL !== 'undefined' && REAL[i]; if (r && r.svg) { sc.svg = r.svg; sc.defs = r.defs || ''; } });
-
-  SCENES.forEach(sc => sc.portals.forEach(p => { if (p.extra) { const q = 580 / rOf(p); sc.svg += `<circle cx="${p.x}" cy="${p.y}" r="${q}" fill="${SCENES[p.to].bg}"/><circle cx="${p.x}" cy="${p.y}" r="${q}" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="${q / 23}"/>`; } }));
-
-  $('defs').innerHTML =
-    `<radialGradient id="softG"><stop offset="0" stop-color="#fff"/><stop offset=".78" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>` +
-    `<mask id="soft" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000"><rect width="1000" height="1000" fill="url(#softG)"/></mask>` +
-    SCENES.map(s => s.defs).join('');
+  // ---------- immagini 3D dei mondi (img/N.webp, dettagli in js/photos.js) ----------
+  // Per ogni mondo: N-s (miniatura), N (intero) e N-dK (primi piani ad alta definizione attorno ai portali).
+  // I bordi delle immagini sono già sfumati nel canale alfa: niente maschere SVG, zoom fluido.
+  const DPR = Math.min(devicePixelRatio || 1, 3);
+  const url = (i, v = '') => `img/${i}${v}.webp`;
+  const img = (href, x, y, w) => `<image href="${href}" x="${x}" y="${y}" width="${w}" height="${w}"/>`;
+  const cache = new Map();
+  function preload(href) {
+    if (cache.has(href)) return;
+    const im = new Image(); im.decoding = 'async'; im.src = href; cache.set(href, im);
+    im.onerror = () => cache.delete(href);
+  }
+  const ready = href => { const im = cache.get(href); return !!im && im.complete && im.naturalWidth > 0; };
 
   // ---------- costruzione della pila di livelli ----------
   const glyph = (x, y, s, e) =>
     `<circle cx="${x}" cy="${y}" r="${s * 0.8}" fill="transparent"/><text transform="translate(${x} ${y}) scale(${s / 100})" font-size="100">${esc(e)}</text>`;
 
-  // Disegna solo ciò che si vede (LOD): il padre e i fratelli solo se spuntano ai bordi,
-  // i nipoti solo quando si è già zoomati verso un portale. Meno elementi = zoom più fluido.
-  function sceneMarkup(i, masked, kidFn) {
+  // Disegna solo ciò che si vede (LOD): miniature per i mondi lontani, immagine intera per quello attuale,
+  // primo piano solo attorno al portale a cui ci si avvicina, padre solo se spunta ai bordi.
+  // dk = portale di cui mostrare il primo piano (-1 = nessuno)
+  function sceneMarkup(i, full, dk, kidFn) {
     const sc = SCENES[i];
+    let pics = '';
+    if (!full || !ready(url(i))) pics += img(url(i, '-s'), 0, 0, 1000);
+    if (full) {
+      pics += img(url(i), 0, 0, 1000);
+      if (dk >= 0) detailsOf(i, dk).forEach(d => { const [x, y, w] = PHOTOS[i][d]; pics += img(url(i, '-d' + d), x - w / 2, y - w / 2, w); });
+    }
     let kids = '';
     sc.portals.forEach((p, k) => {
       const inner = kidFn ? kidFn(p, k) : '';
-      if (inner) kids += `<g transform="translate(${p.x - hOf(p)} ${p.y - hOf(p)}) scale(${1 / rOf(p)})">${inner}</g>`;
+      if (inner) kids += `<g data-kid="${i}:${k}" transform="translate(${p.x - hOf(p)} ${p.y - hOf(p)}) scale(${1 / rOf(p)})">${inner}</g>`;
     });
     const items = sc.items.map(it =>
       `<g class="item${found.has(it.id) ? ' found' : ''}" data-item="${it.id}">${glyph(it.x, it.y, it.s, it.e)}</g>`).join('');
     const secrets = (list, kind) => list.map((s, j) => s.l === i ?
       `<g class="secret" data-secret="${kind}:${j}">${glyph(s.x, s.y, s.s, s.e)}</g>` : '').join('');
-    return `<g${masked ? ' mask="url(#soft)"' : ''}>${sc.svg}${items}${visitor ? secrets(visitor.s, 'v') : ''}${secrets(mine, 'm')}${kids}</g>`;
+    return `<g>${pics}${items}${visitor ? secrets(visitor.s, 'v') : ''}${secrets(mine, 'm')}${kids}</g>`;
   }
-  let lod = { parent: true, sib: true, deep: -1 }, lodKey = '';
+  const detailsOf = (i, k) => { const p = SCENES[i].portals[k]; return PHOTOS[i].map((d, j) => j).filter(j => Math.hypot(PHOTOS[i][j][0] - p.x, PHOTOS[i][j][1] - p.y) < 2); };
+  const smooth = (a, b, v) => { const u = clamp((v - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+  // Quanto si vede il mondo figlio dietro il portale k: invisibile da lontano (il padre disegna lì qualcosa di naturale),
+  // pieno quando ci si arriva sopra. I portali "solid" (pianeti, coccinella, bambino) si vedono sempre.
+  function kidOpacity(k) {
+    const p = SCENES[idx].portals[k]; if (p.solid) return 1;
+    const r = rOf(p), d = Math.hypot(p.x - cx, p.y - cy) * z;
+    return smooth(Math.log(0.17 * r), Math.log(0.55 * r), Math.log(z)) * (1 - smooth(420, 760, d));
+  }
+  let kidEls = [], lodKey = '';
   function computeLod() {
     const cover = Math.hypot(cx - 500, cy - 500) + Math.hypot(W, H) / 2 / (z * base);   // quanto lontano dal centro arriva lo schermo
-    const parent = cover > (lod.parent ? 372 : 384);
-    const sib = parent && z < (lod.sib ? 1.4 : 1.25);
-    const deep = z >= (lod.deep >= 0 ? 2.2 : 2.6) ? nearestPortal() : -1;
-    return { parent, sib, deep };
+    const kids = SCENES[idx].portals.map((p, k) => kidOpacity(k) < 0.004 ? 0 : 1000 * z * base * DPR / rOf(p) < 420 ? 1 : 2);
+    return { parent: cover > 400, det: z >= 1.35 ? nearestPortal() : -1, kids };
   }
+  const keyOf = l => `${l.parent}|${l.det}|${l.kids}`;
   function build() {
-    lod = computeLod(); lodKey = `${lod.parent}|${lod.sib}|${lod.deep}`;
-    const par = parentOf(), leaf = p => sceneMarkup(p.to, true);
-    const cur = sceneMarkup(idx, lod.parent, (p, k) => sceneMarkup(p.to, true, k === lod.deep ? leaf : null));
-    root.innerHTML = lod.parent
-      ? sceneMarkup(par.s, false, (p, k) => k === par.k ? cur : lod.sib ? leaf(p) : '')
+    const lod = computeLod(); lodKey = keyOf(lod);
+    const par = parentOf(), solidLeaf = p => p.solid ? sceneMarkup(p.to, false, -1) : '';
+    const cur = sceneMarkup(idx, true, lod.det, (p, k) => lod.kids[k] ? sceneMarkup(p.to, lod.kids[k] > 1, -1, solidLeaf) : '');
+    const html = lod.parent
+      ? sceneMarkup(par.s, true, par.k, (p, k) => k === par.k ? cur : solidLeaf(p))
       : `<g><g transform="translate(${origin(par.s, par.k).join(' ')}) scale(${1 / rOf(SCENES[par.s].portals[par.k])})">${cur}</g></g>`;
+    // riusa gli <image> già caricati: nessuno sfarfallio quando si ricostruisce
+    const pool = new Map(); root.querySelectorAll('image').forEach(n => pool.set(n.getAttribute('href'), n));
+    root.innerHTML = html;
+    root.querySelectorAll('image').forEach(n => {
+      const h = n.getAttribute('href'), o = pool.get(h); if (!o) return;
+      pool.delete(h); for (const a of ['x', 'y', 'width', 'height']) o.setAttribute(a, n.getAttribute(a)); n.replaceWith(o);
+    });
+    kidEls = SCENES[idx].portals.map((p, k) => p.solid ? null : root.querySelector(`[data-kid="${idx}:${k}"]`));
+    // prepara in anticipo ciò che servirà tra poco
+    preload(url(idx)); preload(url(par.s));
+    const near = SCENES[idx].portals[nearestPortal()];
+    if (z > 1.2) { preload(url(near.to)); detailsOf(idx, nearestPortal()).forEach(d => preload(url(idx, '-d' + d))); }
     dirty = true;
   }
-  function checkLod() { const l = computeLod(); if (`${l.parent}|${l.sib}|${l.deep}` !== lodKey) build(); }
+  function checkLod() { if (keyOf(computeLod()) !== lodKey) build(); }
   function render() {
     const par = parentOf(), k = z * base, o = origin(par.s, par.k);
     const pr = rOf(SCENES[par.s].portals[par.k]), px = o[0] + cx / pr, py = o[1] + cy / pr;
     root.setAttribute('transform', `translate(${W / 2} ${H / 2}) scale(${k * pr}) translate(${-px} ${-py})`);
+    kidEls.forEach((el, i) => { if (el) el.setAttribute('opacity', kidOpacity(i).toFixed(3)); });
+    renderMarks();
+  }
+
+  // ---------- segnalini dei passaggi: un tocco e si vola dentro ----------
+  const marks = $('marks'); let markFor = -1, fly = -1;
+  function renderMarks() {
+    const ps = SCENES[idx].portals;
+    if (markFor !== idx) {
+      markFor = idx; marks.innerHTML = '';
+      ps.forEach((p, k) => {
+        const b = document.createElement('button'); b.className = 'mark-btn'; b.textContent = SCENES[p.to].emoji;
+        b.title = SCENES[p.to].name; b.setAttribute('aria-label', t('goTo', SCENES[p.to].name));
+        b.onclick = () => { setAuto(false); pendingZoom = 0; Sound.tap(); fly = k; };
+        marks.appendChild(b);
+      });
+    }
+    ps.forEach((p, k) => {
+      const b = marks.children[k], s = z * base, o = 1 - smooth(Math.log(0.16 * rOf(p)), Math.log(0.4 * rOf(p)), Math.log(z));
+      b.style.opacity = o; b.style.visibility = o < 0.05 || hideMode ? 'hidden' : 'visible';
+      b.style.transform = `translate(${(W / 2 + (p.x - cx) * s).toFixed(1)}px, ${(H / 2 + (p.y - cy) * s).toFixed(1)}px)`;
+    });
   }
 
   // ---------- passaggi di livello ----------
@@ -157,9 +210,12 @@
       }
       break;
     }
-    cx = clamp(cx, 0, 1000); cy = clamp(cy, 0, 1000); z = Math.min(z, 4 * Math.max(...SCENES[idx].portals.map(rOf)));
+    cx = clamp(cx, 0, 1000); cy = clamp(cy, 0, 1000);
+    const lim = SCENES[idx].portals[nearestPortal()], free = hideMode || mine.concat(visitor ? visitor.s : []).some(s => s.l === idx);
+    z = Math.min(z, rOf(lim) * (free ? 4 : 1.3));
     dirty = true;
     if (changed) {
+      fly = -1;
       const n = SCENES[idx].portals.length;
       autoK = n > 1 ? Math.floor(Math.random() * n) : 0;   // ai bivi il viaggio automatico sceglie a caso
       build(); updateHUD(true);
@@ -177,7 +233,13 @@
     z *= factor;
     const k2 = z * base;
     cx = wx - (sx - W / 2) / k2; cy = wy - (sy - H / 2) / k2;
+    if (factor > 1 && !hideMode) magnet(Math.log(factor));
     normalize();
+  }
+  // zoomando forte, la vista scivola da sola verso il passaggio più vicino: non si resta mai bloccati
+  function magnet(step) {
+    const p = SCENES[idx].portals[nearestPortal()], r = rOf(p), k = smooth(0.3, 0.6, z / r) * 2.2;
+    const a = 1 - Math.exp(-step * k); cx += (p.x - cx) * a; cy += (p.y - cy) * a;
   }
   function pan(dx, dy) { const k = z * base; cx -= dx / k; cy -= dy / k; normalize(); }
 
@@ -191,20 +253,73 @@
       const a = anchor || [W / 2, H / 2];
       zoomAt(a[0], a[1], Math.exp(step));
     }
-    if (auto) {
-      const fp = fixedPt(idx, autoK), zo = z;
-      z *= Math.exp(SPEED * dt);
+    if (auto || fly >= 0) {
+      const fp = fixedPt(idx, fly >= 0 ? fly : autoK), zo = z;
+      z *= Math.exp((fly >= 0 ? 1.5 : SPEED) * dt);
       const ratio = zo / z;
       cx = fp[0] + (cx - fp[0]) * ratio; cy = fp[1] + (cy - fp[1]) * ratio;
-      const ix = fp[0] + (500 - fp[0]) / z, iy = fp[1] + (500 - fp[1]) / z, a = Math.min(1, dt * 1.5);
+      const ix = fp[0] + (500 - fp[0]) / z, iy = fp[1] + (500 - fp[1]) / z, a = Math.min(1, dt * (fly >= 0 ? 4 : 1.5));
       cx += (ix - cx) * a; cy += (iy - cy) * a;
       normalize();
     }
     if (dirty) { checkLod(); render(); updateLadder(); dirty = false; }
+    Fx.frame(dt);
     requestAnimationFrame(frame);
   }
 
-  function resize() { W = innerWidth; H = innerHeight; base = Math.min(W, H) / 1000; dirty = true; }
+  // ---------- particelle in profondità (stelle, bollicine, neve, polline, scintille) ----------
+  // Un solo canvas leggero sopra il mondo: quando zoomi ti passano accanto, e si capisce quanto vai veloce.
+  const Fx = (() => {
+    const cv = $('fx'), g = cv.getContext('2d'), rm = matchMedia('(prefers-reduced-motion: reduce)');
+    // [colore, quantità, raggio, velocità x, velocità y, tremolio, bollicina]
+    const KIND = {
+      star: ['210,225,255', 26, 1.1, 0, 0, .6], dust: ['255,240,200', 16, 1.6, 6, -3, .5], pollen: ['255,246,190', 18, 2, 9, -5, .4],
+      bubble: ['200,235,255', 22, 3.2, 2, -26, .2, 1], snow: ['255,255,255', 34, 2.2, 8, 22, .2], ember: ['255,140,50', 24, 1.7, 7, -34, .8],
+      plasma: ['255,170,150', 16, 2.4, 16, 3, .2], glow: ['150,190,255', 24, 1.8, 3, -3, .8], hot: ['255,170,110', 24, 1.9, 4, -4, .9], none: ['0,0,0', 0, 0, 0, 0, 0],
+    };
+    const OF = ['star', 'star', 'star', 'star', 'none', 'pollen', 'dust', 'dust', 'glow', 'glow', 'glow', 'hot', 'bubble', 'bubble', 'pollen', 'plasma', 'star', 'star', 'star', 'ember', 'pollen', 'snow', 'none', 'dust'];
+    let ps = [], sprite = null, kind = null, lastPos = null, time = 0, blank = true;
+    const spawn = () => ({ x: Math.random() * W, y: Math.random() * H, d: .35 + Math.random() * .9, p: Math.random() * 6.3 });
+    function setKind(name) {
+      kind = KIND[name]; kind.name = name; ps = Array.from({ length: kind[1] }, spawn);
+      sprite = document.createElement('canvas'); sprite.width = sprite.height = 64; const c = sprite.getContext('2d'), rgb = kind[0];
+      const gr = c.createRadialGradient(32, 32, 0, 32, 32, 31);
+      (kind[6] ? [[0, .06], [.72, .1], [.86, .75], [.96, .12], [1, 0]] : [[0, 1], [.18, .8], [.45, .2], [1, 0]]).forEach(([o, a]) => gr.addColorStop(o, `rgba(${rgb},${a})`));
+      c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
+      if (kind[6]) { c.fillStyle = 'rgba(255,255,255,.8)'; c.beginPath(); c.arc(22, 21, 4, 0, 7); c.fill(); }
+    }
+    return {
+      resize() { cv.width = W; cv.height = H; ps.forEach(p => Object.assign(p, spawn())); },
+      frame(dt) {
+        if (rm.matches || document.hidden) { if (!blank) { g.clearRect(0, 0, W, H); blank = true; } return; }
+        const name = OF[idx] || 'none';
+        if (!kind || kind.name !== name) setKind(name);
+        // posizione assoluta della telecamera: il cambio di livello non deve far saltare le particelle
+        const now = { idx, z, cx, cy, depth }, l = lastPos; lastPos = now;
+        let f = 1, mx = 0, my = 0;
+        if (l && l.idx === idx && l.depth === depth) { f = clamp(z / l.z, .6, 1.7); mx = (l.cx - cx) * z * base; my = (l.cy - cy) * z * base; }
+        g.clearRect(0, 0, W, H); if (!ps.length) { blank = true; return; }
+        blank = false; time += dt;
+        for (const p of ps) {
+          const e = Math.pow(f, p.d * 1.3);
+          p.x = W / 2 + (p.x - W / 2) * e + mx * p.d * .5 + kind[3] * p.d * dt + Math.sin(time * .7 + p.p) * 5 * dt;
+          p.y = H / 2 + (p.y - H / 2) * e + my * p.d * .5 + kind[4] * p.d * dt;
+          if (p.x < -40 || p.x > W + 40 || p.y < -40 || p.y > H + 40) {
+            Object.assign(p, spawn());
+            if (f < .999) { if (Math.random() < .5) p.x = Math.random() < .5 ? -30 : W + 30; else p.y = Math.random() < .5 ? -30 : H + 30; }
+            else if (f < 1.001) { if (Math.abs(kind[4]) > Math.abs(kind[3])) p.y = kind[4] < 0 ? H + 30 : -30; else p.x = -30; }
+            p.a = 0;
+          }
+          p.a = Math.min(1, (p.a === undefined ? 1 : p.a) + dt * 1.5);
+          const s = kind[2] * p.d * p.d * 6;
+          g.globalAlpha = p.a * .55 * (1 - kind[5] * (.5 + .5 * Math.sin(time * 1.7 + p.p * 5)));
+          g.drawImage(sprite, p.x - s, p.y - s, s * 2, s * 2);
+        }
+      },
+    };
+  })();
+
+  function resize() { W = innerWidth; H = innerHeight; base = Math.min(W, H) / 1000; dirty = true; Fx.resize(); }
   addEventListener('resize', resize);
 
   // ---------- input ----------
@@ -214,6 +329,7 @@
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
   };
   svg.addEventListener('pointerdown', e => {
+    fly = -1;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { svg.setPointerCapture(e.pointerId); } catch { /* niente */ }
     if (ptrs.size === 1) down = { x: e.clientX, y: e.clientY, target: e.target, moved: false };
@@ -244,7 +360,7 @@
   svg.addEventListener('pointerup', endPtr);
   svg.addEventListener('pointercancel', endPtr);
   svg.addEventListener('wheel', e => {
-    e.preventDefault(); setAuto(false);
+    e.preventDefault(); setAuto(false); fly = -1;
     const unit = e.deltaMode === 1 ? 0.05 : e.deltaMode === 2 ? 1 : 0.0018;
     anchor = [e.clientX, e.clientY];
     pendingZoom = clamp(pendingZoom - e.deltaY * unit, -Math.log(12), Math.log(12));
@@ -319,11 +435,11 @@
   function locate(sx, sy) {
     const k = z * base;
     let x = cx + (sx - W / 2) / k, y = cy + (sy - H / 2) / k, l = idx, px = k;
-    if (Math.hypot(x - 500, y - 500) > 400) {
+    if (Math.hypot(x - 500, y - 500) > 450) {
       const par = parentOf(); l = par.s; const o = origin(par.s, par.k), r = rOf(SCENES[par.s].portals[par.k]); x = o[0] + x / r; y = o[1] + y / r; px = k * r;
     } else {
       for (let d = 0; d < 2; d++) {
-        const kk = SCENES[l].portals.findIndex(p => Math.hypot(x - p.x, y - p.y) < hOf(p) * 0.75);
+        const kk = SCENES[l].portals.findIndex((p, j) => Math.hypot(x - p.x, y - p.y) < hOf(p) * 0.85 && (p.solid || (d === 0 && kidOpacity(j) > 0.5)));
         if (kk < 0) break;
         const o = origin(l, kk), r = rOf(SCENES[l].portals[kk]); x = (x - o[0]) * r; y = (y - o[1]) * r; l = SCENES[l].portals[kk].to; px /= r;
       }
@@ -585,12 +701,8 @@
   $('startAuto').onclick = () => { $('intro').hidden = true; setAuto(true); };
   $('startFree').onclick = () => { $('intro').hidden = true; toast(t('freeToast')); };
 
-  // chi preferisce meno animazioni: fermiamo quelle dei mondi
-  const rm = matchMedia('(prefers-reduced-motion: reduce)');
-  const applyMotion = () => { try { rm.matches ? svg.pauseAnimations() : svg.unpauseAnimations(); } catch { /* niente */ } };
-  rm.addEventListener && rm.addEventListener('change', applyMotion); applyMotion();
-
   $('totalCount').textContent = ALL.length;
+  SCENES.forEach((_, i) => preload(url(i, '-s')));
   resize(); loadVisitor(); applyLang(); updateHUD(true);
   requestAnimationFrame(frame);
 
