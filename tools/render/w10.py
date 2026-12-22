@@ -2,6 +2,7 @@
 negli interstizi la luce dello scambio di pioni. L'interno è un finto volume: rumore campionato lungo il raggio rifratto."""
 import bpy, math
 import numpy as np
+from scipy.ndimage import map_coordinates, zoom
 import zl
 from zl import lin
 
@@ -31,7 +32,7 @@ def pack():
 def glass(name, cols, rim, amp=1.0):
     """Sfera di vetro con interno finto-volumetrico. cols = [profondo, filamenti, cuore] in lineare."""
     m, b = zl.material(name, '#000000', rough=.10, coat=1); nt = m.node_tree; N, L = nt.nodes, nt.links
-    b.inputs['Coat Roughness'].default_value = .04; b.inputs['Specular IOR Level'].default_value = .35
+    b.inputs['Coat Roughness'].default_value = .13; b.inputs['Specular IOR Level'].default_value = .2; b.inputs['Coat IOR'].default_value = 1.38
     def math_(op, a, c=None, d=None):
         n = N.new('ShaderNodeMath'); n.operation = op
         for i, v in enumerate((a, c, d)):
@@ -57,13 +58,13 @@ def glass(name, cols, rim, amp=1.0):
     acc = None
     for i, (t, wt, fr, ph) in enumerate(((.10, .85, 2.5, .0), (.34, 1.0, 1.9, 3.1), (.62, .85, 1.6, 6.7), (.95, .7, 1.35, 9.9))):
         q = vec('ADD', p, vec('SCALE', d, s=t).outputs[0]).outputs[0]
-        tx = N.new('ShaderNodeTexNoise'); tx.inputs['Scale'].default_value = fr; tx.inputs['Detail'].default_value = 4; tx.inputs['Roughness'].default_value = .55; tx.inputs['Distortion'].default_value = .9
+        tx = N.new('ShaderNodeTexNoise'); tx.inputs['Scale'].default_value = fr; tx.inputs['Detail'].default_value = 4; tx.inputs['Roughness'].default_value = .48; tx.inputs['Distortion'].default_value = 1.6
         L.new(vec('ADD', vec('ADD', q, sd.outputs[0]).outputs[0], (ph, ph * .7, -ph)).outputs[0], tx.inputs['Vector'])
         ridge = math_('SUBTRACT', 1, math_('ABSOLUTE', math_('MULTIPLY_ADD', tx.outputs[0], 2.0, -1.0)))           # creste → filamenti
         rd = vec('LENGTH', q).outputs['Value']; core = math_('MAXIMUM', math_('SUBTRACT', 1.0, rd), 0)              # più denso verso il centro
-        s = math_('MULTIPLY', math_('POWER', ridge, 13.0), wt)
+        s = math_('MULTIPLY', math_('POWER', ridge, 17.0), wt)
         acc = s if acc is None else math_('ADD', acc, s)
-    fil = math_('MULTIPLY', acc, .34)
+    fil = math_('MULTIPLY', acc, .52)
     lw = N.new('ShaderNodeLayerWeight'); lw.inputs[0].default_value = .5; fac = lw.outputs['Facing']
     # colore: fondo scuro → filamenti; al centro del disco resta profondo, verso il bordo si accende
     e1 = N.new('ShaderNodeMix'); e1.data_type = 'RGBA'; e1.inputs[6].default_value = (*cols[0], 1); e1.inputs[7].default_value = (*cols[1], 1); L.new(fil, e1.inputs[0]); e1.clamp_factor = False
@@ -73,6 +74,8 @@ def glass(name, cols, rim, amp=1.0):
     ao = N.new('ShaderNodeAmbientOcclusion'); ao.samples = 8; ao.inputs['Distance'].default_value = .26
     gl = math_('POWER', math_('SUBTRACT', 1, ao.outputs['AO']), 2.6); gv = vec('SCALE', (1.0, .34, .16), s=math_('MULTIPLY', gl, .55)).outputs[0]
     tot = vec('ADD', vec('ADD', e1s, rm).outputs[0], gv).outputs[0]
+    sz = N.new('ShaderNodeSeparateXYZ'); L.new(g.outputs['Position'], sz.inputs[0]); dp = N.new('ShaderNodeMapRange'); dp.inputs[1].default_value = -1.6; dp.inputs[2].default_value = 1.9; dp.inputs[3].default_value = .28; dp.inputs[4].default_value = 1.12; L.new(sz.outputs[2], dp.inputs[0])
+    tot = vec('SCALE', tot, s=dp.outputs[0]).outputs[0]
     L.new(tot, b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = amp
     bt = N.new('ShaderNodeTexNoise'); bt.inputs['Scale'].default_value = 5; bt.inputs['Detail'].default_value = 3; L.new(p, bt.inputs['Vector'])
     bp = N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = .06; bp.inputs['Distance'].default_value = .05; L.new(bt.outputs[0], bp.inputs['Height']); L.new(bp.outputs[0], b.inputs['Coat Normal'])
@@ -107,14 +110,47 @@ def build():
                 o = bpy.data.objects.new('g', gm); col.objects.link(o); o.location = mid; o.scale = (rng.uniform(.26, .36),) * 3
                 o.color = (1.0, .30, .10, 1) if c[i] == c[j] else (.95, .26, .34, 1)
                 o.visible_shadow = False; o.visible_diffuse = False
-    for a in (zl.area((-6, 7, 8), (0, 0, 0), 5, 620, (1, .95, .9)), zl.area((7, -4, 0), (0, 0, 0), 6, 420, (.35, .5, 1)), zl.area((-7, -5, -2), (0, 0, 0), 5, 260, (1, .4, .3)), zl.area((3, 9, -1), (0, 0, 0), 5, 300, (.6, .7, 1))):
-        a.data.shape = 'DISK'
+    zl.area((-6, 7, 8), (0, 0, 0), 6.5, 800, (1, .95, .9)).data.shape = 'DISK'
+    # ambiente sfumato: riflessi larghi e morbidi (blu in basso a destra, ambra da sinistra)
+    nt = s.world.node_tree; N, L = nt.nodes, nt.links; bg = N['Background']; tc = N.new('ShaderNodeTexCoord'); n = N.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1.1; n.inputs['Detail'].default_value = 2; L.new(tc.outputs['Generated'], n.inputs[0])
+    cr = N.new('ShaderNodeValToRGB'); e = cr.color_ramp; e.elements[0].position = .38; e.elements[0].color = (.004, .006, .02, 1); e.elements[1].position = .70; e.elements[1].color = (.30, .38, .75, 1); k = e.elements.new(.56); k.color = (.05, .06, .20, 1)
+    L.new(n.outputs[0], cr.inputs[0]); L.new(cr.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = 1.2
+    lp = N.new('ShaderNodeLightPath'); m = N.new('ShaderNodeMath'); m.operation = 'MULTIPLY_ADD'; m.inputs[1].default_value = -1.2; m.inputs[2].default_value = 1.2; L.new(lp.outputs['Is Camera Ray'], m.inputs[0]); L.new(m.outputs[0], bg.inputs[1])
+
+
+_v = None
+def tex3(p, scale, off):
+    """Rumore 3D periodico a legge di potenza."""
+    global _v
+    n = 96
+    if _v is None:
+        f = np.fft.fftfreq(n); k = np.sqrt(f[:, None, None] ** 2 + f[None, :, None] ** 2 + np.fft.rfftfreq(n)[None, None] ** 2); k[0, 0, 0] = 1
+        s = np.fft.rfftn(np.random.default_rng(12).normal(size=(n, n, n))) * k ** -2.4 * (k > 1.5 / n); a = np.fft.irfftn(s, (n, n, n), axes=(0, 1, 2)); _v = (a / a.std()).astype(np.float32)
+    return map_coordinates(_v, [np.mod((np.asarray(c, np.float32) * scale + off * (i + 1.7)) * n, n).ravel() for i, c in enumerate(p)], order=1, mode='grid-wrap').reshape(np.shape(p[0]))
 
 
 def post(a, x, y, w):
-    px = a.shape[0]; g = (np.arange(px) + .5) / px - .5; X, Y = np.meshgrid(x + g * w - 500, y + g * w - 500); R = np.hypot(X, Y)
-    l = np.clip(zl.bloom(a, w, .14, .60, (4, 14, 44)), 0, 1) ** 2.2
-    l += BGC + (.05 * np.exp(-(R / 190) ** 2))[..., None] * np.array([.25, .3, 1.]) * (1 - l.max(2, keepdims=True))
+    """Campo di pioni attorno al nucleo: veli luminosi e particelle virtuali, dietro la sagoma dei nucleoni."""
+    px = a.shape[0]; g = (np.arange(px) + .5) / px - .5; X, Y = np.meshgrid((x + g * w - 500) / 100, -(y + g * w - 500) / 100); R = np.hypot(X, Y); u = px / w * 100
+    P, _, _ = pack(); q = D / (D - P[:, 2]); inside = np.zeros((px, px)); near = np.full((px, px), 9.)
+    for i in range(NT):
+        dd = np.hypot(X - P[i, 0] * q[i], Y - P[i, 1] * q[i]) - RN * q[i]; near = np.minimum(near, dd)
+    inside = 1 - zl.smooth(-.012, .012, near)
+    env = np.exp(-np.clip(near, 0, None) / .55) * (1 - zl.smooth(3.0, 4.0, R))
+    n = min(px, 700); gn = (np.arange(n) + .5) / n - .5; Xn, Yn = np.meshgrid((x + gn * w - 500) / 100, -(y + gn * w - 500) / 100); veil = np.zeros((n, n)); hue = np.zeros((n, n))       # veli morbidi: bastano 700 px
+    for z in np.linspace(.4, -2.4, 26):
+        Z = np.full_like(Xn, z); a1 = tex3((Xn, Yn, Z), .13, .1); a2 = tex3((Xn, Yn, Z), .13, .47); p3 = (Xn + .55 * a1, Yn + .55 * a2, Z + .4 * (a1 - a2))
+        big = tex3(p3, .24, .23); mid = tex3((p3[0] + .12 * big, p3[1] - .12 * big, p3[2]), .62, .61); fin = tex3((p3[0] + .05 * mid, p3[1] + .05 * mid, p3[2]), 1.7, .9)
+        d = zl.smooth(.0, 1.7, .60 * big + .34 * mid + .16 * fin) ** 1.3 + .10 * np.exp(-np.abs(mid + .5 * big) * 7); veil += d / 8; hue += d / 8 * zl.smooth(-.5, .7, a2 + .4 * a1)
+    if n < px: veil, hue = zoom(veil, px / n, order=2), zoom(hue, px / n, order=2)
+    l = np.clip(zl.bloom(a, w, .13, .60, (4, 14, 44)), 0, 1) ** 2.2; h = (hue / (veil + 1e-6))[..., None]
+    out = (veil * env * (1 - inside))[..., None] * (np.array([.07, .17, 1.0]) * h + np.array([.70, .09, .30]) * (1 - h)) * .42
+    rng = np.random.default_rng(77); m = 2600; an = rng.uniform(0, 2 * np.pi, m); ra = 1.9 + rng.gamma(1.6, .42, m); br = rng.power(.22, m); tn = rng.uniform(size=m); lay = np.zeros_like(l)
+    for cx, cy, b, t in zip((ra * np.cos(an) - X[0, 0]) * u, (Y[0, 0] - ra * np.sin(an)) * u, br, tn):
+        s = max(.5, (.0035 + .008 * b + (.02 if t > .985 else 0)) * u); r = int(3 * s + 2); x0, x1, y0, y1 = int(max(cx - r, 0)), int(min(cx + r, px)), int(max(cy - r, 0)), int(min(cy + r, px))
+        if x1 <= x0 or y1 <= y0: continue
+        yy, xx = np.mgrid[y0:y1, x0:x1] + .5; lay[y0:y1, x0:x1] += ((.03 + .8 * b ** 3) * (.35 if t > .985 else 1) * np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * s * s)))[..., None] * (np.array([.35, .55, 1.2]) if t < .55 or t > .985 else np.array([1.2, .38, .25]))
+    l += out + lay * ((1 - inside) * (1 - zl.smooth(3.2, 4.1, R)))[..., None] + BGC * (1 - inside * .7)[..., None]
     return np.clip(l, 0, 1) ** (1 / 2.2)
 
 

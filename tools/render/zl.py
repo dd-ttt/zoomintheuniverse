@@ -208,7 +208,7 @@ def _tiles(a, n, d, q):
             _save(t, f'{d}/{n}-t{r}{c}.webp', 0, 0, q, ta)
 
 
-def main(n, build=None, details=(), image=None, persp=None, post=None, spp=(28, 32, 48), px=(700, 5200, 1900), q=85):
+def main(n, build=None, details=(), image=None, persp=None, post=None, spp=(28, 32, 48), px=(700, 5200, 2600), q=85):
     """build() costruisce la scena Blender; in alternativa image(x, y, w, px) → array HxWx3 sRGB 0..1 (numpy puro).
     details = [(x, y, larghezza)], uno per portale e nell'ordine dei portali (larghezza 240 se r=10).
     post(a, x, y, w) → ritocco finale opzionale (es. zl.bloom)."""

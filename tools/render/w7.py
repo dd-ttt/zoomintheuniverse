@@ -169,15 +169,15 @@ def haze(g, sh, deep=.55):
     """Foschia: citoplasma luminoso in profondità, verde scuro verso le cellule vicine."""
     v, z = screen(g); r = g.vec('LENGTH', g.vec('SUBTRACT', v, (0, .1, 0)))
     s1 = g.mixs(g.rng(z, .1, -1.5, 0, deep), sh, g.emit(g.mix(g.rng(r, 1., 3.4), '#7fae48', '#4d8030'), .8))
-    f = g.math('ADD', g.rng(r, 3.3, 3.75, 0, .42), g.rng(r, 3.6, 4.9, 0, .5)); g.out(g.mixs(f, s1, g.emit(g.mix(g.noise(v, .8, 2), '#234a1b', '#37672a'), 1.)))
+    f = g.math('ADD', g.rng(r, 3.3, 3.75, 0, .42), g.rng(r, 3.6, 4.9, 0, .5)); g.out(g.mixs(f, s1, g.emit(g.mix(g.noise(v, .8, 2), '#2c4a22', '#446a34'), 1.)))
 
 
 def jelly(name, a, b_, scale=6., rough=.35, rim='#ffffff', rimk=.3, coat=.3, bump=.25, bscale=30., glow=0., sss=0.):
     """Materiale organico umido: due tinte mescolate dal rumore, bordo luminoso, velo lucido."""
-    m, b = zl.material(name, a, rough=rough, coat=coat, sss=sss, sss_radius=(.8, 1, .4), sss_scale=.12); g = G(m); o = g.obj(); n = g.noise(o, scale, 5, .6)
+    m, b = zl.material(name, a, rough=rough, coat=coat, sss=sss, sss_radius=(.8, 1, .4), sss_scale=.12); g = G(m); o = g.obj(); n = g.noise(o, scale, 3, .6)
     b.subsurface_method = 'BURLEY'; b.inputs['Coat Roughness'].default_value = .18
     g.put(b.inputs['Base Color'], g.mix(g.rng(g.math('ADD', n, g.math('MULTIPLY', g.math('SUBTRACT', g.rand(), .5), .3)), .3, .7), a, b_))
-    if bump: g.put(b.inputs['Normal'], g.bump(g.noise(o, bscale, 4, .6), bump, .02))
+    if bump: g.put(b.inputs['Normal'], g.bump(g.noise(o, bscale, 2, .6), bump, .02))
     g.put(b.inputs['Emission Color'], rim); g.put(b.inputs['Emission Strength'], g.math('ADD', glow, g.math('MULTIPLY', g.math('POWER', g.facing(), 2.6), rimk)))
     return m, b, g
 
@@ -212,20 +212,20 @@ def tissue(rng):
     z += .10 * np.exp(-((e - WALL - .055) / .02) ** 2)                                                           # membrana plasmatica
     z -= 1.3 * zl.smooth(.10, .30, -e)                                                                            # spazi intercellulari
     fl = zl.smooth(.15, .6, t); z += fl * (.10 * fbm(q * 1.3, 2, 30) + .05 * fbm(q * 4.2, 3, 40)) + .012 * (1 - fl) * fbm(q * 9, 2, 50)
-    m, b = zl.material('tissue', rough=.4, coat=.25, sss=.35, sss_radius=(.7, 1, .35), sss_scale=.14); b.subsurface_method = 'BURLEY'; b.inputs['Coat Roughness'].default_value = .3; g = G(m); P3 = g.pos(); E = g.attr('e'); M = g.attr('main')
+    m, b = zl.material('tissue', rough=.4, coat=.25); b.inputs['Coat Roughness'].default_value = .3; g = G(m); P3 = g.pos(); E = g.attr('e'); M = g.attr('main')
     fib = g.noise(g.vec('ADD', P3, None), 7, 5, .6); lay = g.math('SINE', g.math('ADD', g.math('MULTIPLY', E, 190), g.math('MULTIPLY', fib, 14)))
     wall = g.mix(g.rng(lay, -1, 1, .15, .75), '#8fae58', '#d6e6a4'); wall = g.mix(g.rng(g.math('ABSOLUTE', E), .03, .004), wall, '#5c7a30'); wall = g.mix(g.rng(E, -.09, -.2), wall, '#16300e')
-    cyt = g.mix(g.noise(P3, 2.2, 6, .62), '#5f9634', '#a9d06c'); cyt = g.mix(g.rng(g.noise(P3, 11, 4), .5, .72), cyt, '#cfe59a'); cyt = g.mix(M, '#3d7a2a', cyt)
-    col = g.mix(g.rng(E, WALL - .01, WALL + .02), wall, '#dff0a8'); col = g.mix(g.rng(E, WALL + .06, WALL + .13), col, cyt); g.put(b.inputs['Base Color'], col)
-    h = g.math('ADD', g.noise(P3, 26, 5, .6), g.math('MULTIPLY', lay, g.rng(E, WALL + .02, WALL - .02, 0, .16))); g.put(b.inputs['Normal'], g.bump(h, .5, .03)); haze(g, b.outputs[0], .35)
+    cyt = g.mix(g.noise(P3, 2.2, 4, .62), '#5f9634', '#a9d06c'); cyt = g.mix(g.rng(g.noise(P3, 11, 4), .5, .72), cyt, '#cfe59a'); cyt = g.mix(M, '#3d7a2a', cyt)
+    col = g.mix(g.rng(E, WALL - .01, WALL + .02), wall, '#dff0a8'); col = g.mix(g.rng(E, WALL + .06, WALL + .13), col, cyt); g.put(b.inputs['Base Color'], col); g.put(b.inputs['Emission Color'], '#b8e070'); g.put(b.inputs['Emission Strength'], g.math('MULTIPLY', g.math('MULTIPLY', g.rng(E, WALL + .5, WALL), g.rng(E, -.05, .05)), .10))
+    h = g.math('ADD', g.noise(P3, 24, 3, .6), g.math('MULTIPLY', lay, g.rng(E, WALL + .02, WALL - .02, 0, .16))); g.put(b.inputs['Normal'], g.bump(h, .5, .03)); haze(g, b.outputs[0], .35)
     mesh('tissue', np.c_[p, z], grid(n, n), m, {'e': e, 'main': (who == 0).astype(float)})
 
 
 def chloroplast(k, rng, mats):
     """Lente verde traslucida con pile di tilacoidi (grana), lamelle, un granulo d'amido."""
-    shell, gr, starch = mats; V, F = ico(5); a = np.array([1, rng.uniform(.56, .66), .42]); bend = rng.uniform(-.16, .16)
+    shell, gr, starch, belly = mats; V, F = ico(5); a = np.array([1, rng.uniform(.56, .66), .42]); bend = rng.uniform(-.16, .16)
     f = lambda v: np.c_[v[:, 0], v[:, 1] + bend * (1 - 2 * v[:, 0] ** 2), v[:, 2]]
-    v = f(V * a * (1 + .03 * noise3(V * 2, 60 + k))[:, None]); objs = [mesh(f'chl{k}', v, F, shell, link=False)]
+    v = f(V * a * (1 + .03 * noise3(V * 2, 60 + k))[:, None]); low = V[:, 2] < -.12; objs = [mesh(f'chl{k}', v, F, shell, link=False), mesh(f'chb{k}', f(V * a * .955), F[low[F].all(1)][:, ::-1], belly, link=False)]
     disc = lathe([(0.001, .5), (.8, .5), (.97, .3), (1, 0), (.97, -.3), (.8, -.5), (.001, -.5)], 22); parts, pts = [], []
     ax0 = np.array([.25, .72, .66]); T = 0
     while len(pts) < 17 and T < 4000:
@@ -252,7 +252,7 @@ def mitochondrion(k, rng, mats):
 
 
 def nucleus(rng):
-    ca = math.cos(math.radians(50)); m, b, g = jelly('env', '#6a48b4', '#9a78d8', 5, .38, '#d8b8ff', .5, .35, .35, 38, sss=.25); haze(g, b.outputs[0], .3)
+    ca = math.cos(math.radians(50)); m, b, g = jelly('env', '#5a3aa0', '#8c68cc', 5, .34, '#d8b8ff', .25, .35, .35, 38); haze(g, b.outputs[0], .3)
     prof = [];  A = math.radians(50)                                        # doppia membrana, bordo del taglio arrotondato
     for t in np.linspace(math.pi, A, 70): prof.append((NR * math.sin(t), NR * math.cos(t)))
     for t in np.linspace(0, math.pi, 9)[1:-1]: rr = NR - .032 * (1 - math.cos(t)); aa = A - .034 * math.sin(t); prof.append((rr * math.sin(aa), rr * math.cos(aa)))
@@ -280,7 +280,7 @@ def nucleus(rng):
 
 def er(rng):
     """Reticolo rugoso: una lamina continua ripiegata attorno al nucleo, coperta di ribosomi."""
-    m, b, g = jelly('er', '#a48ad0', '#d6c2ee', 5, .35, '#f4e4ff', .4, .35, .25, 34, sss=.2); haze(g, b.outputs[0], .45); beads, nor = [], []
+    m, b, g = jelly('er', '#a48ad0', '#d6c2ee', 5, .35, '#f4e4ff', .4, .35, .25, 34); haze(g, b.outputs[0], .45); beads, nor = [], []
     for a0, a1, layers in ((-128, 22, 5), (62, 172, 4)):
         path = []
         for k in range(layers):
@@ -299,7 +299,7 @@ def er(rng):
 
 
 def golgi(rng, c, ang):
-    m, b, g = jelly('golgi', '#d88a1c', '#f6cf68', 5, .32, '#fff0b0', .4, .4, .2, 30, sss=.25); haze(g, b.outputs[0], .3); R = lambda x, y: (c[0] + x * math.cos(ang) - y * math.sin(ang), c[1] + x * math.sin(ang) + y * math.cos(ang))
+    m, b, g = jelly('golgi', '#d88a1c', '#f6cf68', 5, .32, '#fff0b0', .4, .4, .2, 30); haze(g, b.outputs[0], .3); R = lambda x, y: (c[0] + x * math.cos(ang) - y * math.sin(ang), c[1] + x * math.sin(ang) + y * math.cos(ang))
     for k in range(7):
         w = .52 - .045 * abs(k - 2) - .02 * k; s = np.linspace(-1, 1, 60); y = -.36 + .105 * k + .20 * s ** 2 * (1.15 - .1 * k) + .012 * np.sin(s * 7 + k); X, Y = R(w * s, y); dil = np.exp(-((np.abs(s) - .93) / .09) ** 2)
         th = (.026 + .040 * dil) * np.sqrt(np.clip(1.0001 - np.abs(s) ** 30, 0, 1)) + .002; v, f = ribbon(np.c_[X, Y, -.42 + .02 * np.sin(3 * s + k)], .40 - .02 * k + .05 * noise3(np.c_[s * 2, s * 0 + k, s * 0], 110) - .12 * dil, th, rng, .015, 16); mesh('golgi', v, f, m)
@@ -309,18 +309,18 @@ def golgi(rng, c, ang):
 
 
 def build():
-    s = zl.reset(7); rng = np.random.default_rng(7); c = s.cycles; c.max_bounces = 5; c.diffuse_bounces = c.glossy_bounces = 2; c.transmission_bounces = 4; c.transparent_max_bounces = 14
-    hdri('studio', .55, (0, 0, 40), bg='#2f5a22'); zl.camera(D); tissue(rng); nucleus(rng); er(rng); golgi(rng, (1.95, -1.55), math.radians(38))
+    s = zl.reset(7); rng = np.random.default_rng(7); c = s.cycles; c.max_bounces = 4; c.diffuse_bounces = c.glossy_bounces = 1; c.transmission_bounces = 3; c.transparent_max_bounces = 10; c.adaptive_threshold = .05
+    hdri('studio', .30, (0, 0, 40), bg='#2f5a22'); zl.camera(D); tissue(rng); nucleus(rng); er(rng); golgi(rng, (1.95, -1.55), math.radians(38))
     # vacuolo: goccia d'acqua rivestita dal tonoplasto
     V, F = ico(6); v = V * VR * np.array([1.08, .92, .62]) * (1 + .07 * noise3(V * 1.3, 120) + .015 * noise3(V * 4, 121))[:, None]; m, b = zl.material('vac', '#d4f4ea', rough=.03, trans=1, ior=1.10); g = G(m); sh = g.n('LightPath').outputs['Is Shadow Ray']
     g.put(b.inputs['Normal'], g.bump(g.noise(g.pos(), 5, 3), .12, .05)); gl = g.n('BsdfPrincipled'); gl.inputs['Base Color'].default_value = (0, 0, 0, 1); gl.inputs['Roughness'].default_value = .10; gl.inputs['Specular IOR Level'].default_value = .9
-    e = g.adds(g.emit(g.mix(g.facing(), '#7cc8b4', '#d8fff0'), g.math('ADD', .05, g.math('MULTIPLY', g.math('POWER', g.facing(), 2.2), .55))), gl.outputs[0]); haze(g, g.mixs(sh, g.adds(b.outputs[0], e), g.clear('#d8f4e4')), .0); o = mesh('vac', v, F, m); o.location = VC
+    e = g.adds(g.emit(g.mix(g.facing(), '#7cc8b4', '#d8fff0'), g.math('ADD', .015, g.math('MULTIPLY', g.math('POWER', g.facing(), 2.6), .5))), gl.outputs[0]); haze(g, g.mixs(sh, g.adds(b.outputs[0], e), g.clear('#d8f4e4')), .0); o = mesh('vac', v, F, m); o.location = VC
     # materiali degli organelli
-    ms = jelly('chls', '#2c7a1c', '#58a62c', 3, .3, '#c8f088', .5, .5, .12, 24); ms[1].inputs['Coat Weight'].default_value = .6; haze(ms[2], film(*ms, .10, .92, 1.3), .3)
-    mg = jelly('grana', '#0f4a12', '#2f8420', 6, .4, '#a8e060', .35, .2, 0); haze(mg[2], mg[1].outputs[0], .3); mst = jelly('starch', '#e8e4cc', '#fffbe8', 4, .3, '#ffffff', .3, .3, 0, sss=.3); haze(mst[2], mst[1].outputs[0], .3); CH = [chloroplast(k, rng, (ms[0], mg[0], mst[0])) for k in range(5)]
+    ms = jelly('chls', '#2c7a1c', '#58a62c', 3, .3, '#c8f088', .5, .5, .12, 24); ms[1].inputs['Coat Weight'].default_value = .6; haze(ms[2], film(*ms, .16, .96, 1.1), .3)
+    mg = jelly('grana', '#0f4a12', '#2f8420', 6, .4, '#a8e060', .35, .2, 0); haze(mg[2], mg[1].outputs[0], .3); mst = jelly('starch', '#e8e4cc', '#fffbe8', 4, .3, '#ffffff', .3, .3, 0); haze(mst[2], mst[1].outputs[0], .3); mbe = jelly('belly', '#1f6a16', '#4a9a28', 5, .5, '#a8e060', .1, .1, .2, 20, glow=.03); haze(mbe[2], mbe[1].outputs[0], .3); CH = [chloroplast(k, rng, (ms[0], mg[0], mst[0], mbe[0])) for k in range(5)]
     m, b, g = jelly('mitc', '#a03c1c', '#c8562c', 9, .4, '#ffc890', .35, .3, .3, 40); g.put(b.inputs['Base Color'], g.mix(g.rng(g.attr('mem'), .15, .8), g.mix(g.noise(g.obj(), 14), '#8c3216', '#b85024'), '#ffb478')); haze(g, b.outputs[0], .25)
     mb = jelly('mitb', '#b84c22', '#e88848', 6, .35, '#ffd8a0', .4, .4, .2, 30); haze(mb[2], mb[1].outputs[0], .3); mf = jelly('mitf', '#d8703c', '#f0a060', 6, .3, '#ffe0b0', .5, .5, .1, 30); haze(mf[2], film(*mf, .03, .8, 2.2), .2); MI = [mitochondrion(k, rng, (m, mb[0], mf[0])) for k in range(3)]
-    used = [(NC[0], NC[1], 1.05), (VC[0], VC[1], 1.55), (1.95, -1.55, .72)]
+    used = [(NC[0] + 1.32 * math.cos(math.radians(a)), NC[1] + 1.32 * math.sin(math.radians(a)), .30) for a in (*range(-125, 25, 12), *range(62, 175, 12))] + [(NC[0], NC[1], 1.0), (VC[0], VC[1], 1.55), (1.95, -1.55, .72)]
     free = lambda x, y, r: all(math.hypot(x - a, y - b) > r + c for a, b, c in used)
     def place(objs, x, y, z, a, sc, tilt=.25):
         rot = (rng.normal(0, tilt), rng.normal(0, tilt), a)
@@ -330,18 +330,18 @@ def build():
             a, q = rng.uniform(0, 2 * math.pi), (3.6 * math.sqrt(rng.uniform()) if main else rng.uniform(3.6, 5.6)); x, y = q * math.cos(a), q * math.sin(a); e = sdf(np.array([[x, y], [x + .05, y], [x, y + .05]])); w = e[0].argmax()
             if (w == 0) == main and emin < e[0, w] < emax and free(x, y, r): used.append((x, y, r)); return x, y, math.atan2(e[2, w] - e[0, w], e[1, w] - e[0, w]) + math.pi / 2
     for i in range(19):
-        q = spot(.42, .72, .37) if i < 13 else spot(.8, 3, .38)
-        if q: place(CH[i % 5], q[0], q[1], rng.uniform(-.55, -.25), q[2] + rng.normal(0, .3 if i < 13 else 1.2) + (math.pi if i % 2 else 0), rng.uniform(.40, .47))
+        q = spot(.50, .80, .42) if i < 13 else spot(.95, 3, .43)
+        if q: place(CH[i % 5], q[0], q[1], rng.uniform(-.55, -.25), q[2] + rng.normal(0, .3 if i < 13 else 1.2) + (math.pi if i % 2 else 0), rng.uniform(.46, .54))
     for i in range(10):
-        q = spot(.4, 3, .27)
-        if q: place(MI[i % 3], q[0], q[1], rng.uniform(-.35, -.1), rng.uniform(0, 6.28), rng.uniform(.85, 1.1), .16)
+        q = spot(.62, 3, .34)
+        if q: place(MI[i % 3], q[0], q[1], rng.uniform(-.35, -.1), rng.uniform(0, 6.28), rng.uniform(.95, 1.2), .16)
     for i in range(46):
         q = spot(.35, 2.2, .36, False)
         if q: place(CH[i % 5], q[0], q[1], rng.uniform(-.7, -.4), q[2] + rng.normal(0, .4), rng.uniform(.38, .46))
     # vescicole, goccioline lipidiche, ribosomi liberi
     V, F = ico(4); cols = (('#e8d48c', '#fff2c0', .5), ('#4a9c94', '#a4e0d0', .4), ('#dfe8c8', '#ffffff', .4))
     for k, (a, b_, rk) in enumerate(cols):
-        mm = jelly(f'ves{k}', a, b_, 3, .25, '#ffffff', rk, .6, 0, sss=.25); haze(mm[2], mm[1].outputs[0], .35); pts, sz = [], []
+        mm = jelly(f'ves{k}', a, b_, 3, .25, '#ffffff', rk, .6, 0); haze(mm[2], mm[1].outputs[0], .35); pts, sz = [], []
         for _ in range(26):
             r = rng.uniform(.03, .085); q = spot(.3, 3.2, r)
             if q: pts.append((q[0], q[1], rng.uniform(-.8, -.2))); sz.append(r)
@@ -354,7 +354,7 @@ def build():
         a, b_ = rng.uniform(0, 6.28), rng.uniform(-.9, .9); q = 3.4 * math.sqrt(rng.uniform()); x0 = np.array([q * math.cos(a), q * math.sin(a), rng.uniform(-1., -.45)]); L = rng.uniform(.6, 2.2); d = np.array([math.cos(a + 1.57 + b_), math.sin(a + 1.57 + b_), 0]); t = np.linspace(-.5, .5, 26)[:, None]; pp = x0 + d * L * t + np.array([-d[1], d[0], 0]) * (rng.normal(0, .25) * L * t * t + .02 * np.sin(t * 20)); e = sdf(pp[:, :2]); ok = (e.argmax(1) == 0) & (e[:, 0] > .3) & (np.hypot(pp[:, 0] - NC[0], pp[:, 1] - NC[1]) > .9); pp = pp[ok]
         if len(pp) > 5: parts.append(tube(pp, rng.uniform(.004, .009), 6))
     mesh('cytosk', *join(parts), mm[0])
-    zl.area((-7, 7, 8.5), (0, 0, -.5), 3.5, 1150, (1, .97, .88)); zl.area((7, -5, 6), (0, 0, -.5), 6, 220, (.75, 1, .8))
+    zl.area((-7, 7, 8.5), (0, 0, -.5), 2.2, 1900, (1, .96, .86)); zl.area((7, -5, 6), (0, 0, -.5), 6, 160, (.75, 1, .8))
 
 
 def post(a, x, y, w): return zl.bloom(a, w, .08, .75)

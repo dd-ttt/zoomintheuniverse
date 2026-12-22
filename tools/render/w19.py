@@ -9,6 +9,7 @@ import zl
 S0, SPAN, G = -60.0, 1120.0, 1120          # dominio in unità di scena e celle della griglia (1 unità per cella)
 SUN = np.array([-1.0, 0.95, 0.92])         # luce radente dall'alto a sinistra (x a destra, y in alto, z verso la camera)
 MAPS, TREES = {}, {}
+PN = 440                                   # lato della griglia del pennacchio
 
 
 # ------------------------------------------------------------------ rumore
@@ -121,9 +122,9 @@ def terrain():
         x_, y_ = grid(n); H = H + am * fbm(x_, y_, 50 * 280 / n, 41 + n, 4); H, FL = erode(H, SPAN / n / 100, K, it, rng, mask=nd.zoom(m0, n / G, order=1))
     q = [samp(H, X + 6 * noise(X, Y, 46, 25) + 2.5 * noise(X, Y, 13, 26), Y + 6 * noise(X, Y, 46, 27) + 2.5 * noise(X, Y, 13, 28), 3), samp(FL, X + 6 * noise(X, Y, 46, 25) + 2.5 * noise(X, Y, 13, 26), Y + 6 * noise(X, Y, 46, 27) + 2.5 * noise(X, Y, 13, 28))]; H, FL = q   # niente canali dritti
     # coni parassiti spenti
-    for cx, cy, R, h, seed in ((248, 300, 52, .50, 31), (800, 700, 38, .36, 33)):
+    for cx, cy, R, h, seed in ((240, 306, 74, .46, 31), (806, 706, 58, .36, 33)):
         q = np.hypot(X - cx + 5 * noise(X, Y, 40, seed), Y - cy + 5 * noise(X, Y, 40, seed + 5)) / R
-        q = q * (1 + .05 * noise(X, Y, 9, seed + 9)); base = float(nd.gaussian_filter(H, 20)[int(cy - S0), int(cx - S0)]); t = smooth(1.3, .9, q); H = H + (base + (H - base) * .5 - H) * t * .6 + h * np.where(q < .4, 1 - (.4 - q) * 2.2, np.clip((1.3 - q) / .9, 0, 1) ** 1.35)
+        q = q * (1 + .05 * noise(X, Y, 9, seed + 9)); base = float(nd.gaussian_filter(H, 20)[int(cy - S0), int(cx - S0)]); t = smooth(1.3, .9, q); H = H + (base + (H - base) * .5 - H) * t * .6 + h * np.where(q < .28, 1 - np.clip(.28 - q, 0, .2) * 1.1, np.clip((1.3 - q) / 1.02, 0, 1) ** 1.5)
     # cratere: orlo frastagliato, pareti a terrazze, lago
     r0 = np.hypot(X - 500, Y - 500) / 100; th0 = np.arctan2(Y - 500, X - 500)
     rim = 1.62 + .13 * lobes + .05 * noise(np.cos(th0) * 90 + 100, np.sin(th0) * 90 + 100, 12, 51) + .03 * noise(X, Y, 14, 52)
@@ -162,21 +163,21 @@ def noise3(z, y, x, size, seed):
 
 def plume():
     """densità 3D, ombra propria verso il sole, scattering singolo + multiplo approssimato, ombra a terra"""
-    n, nz = 352, 112; x0, y0, w = 392., -84., 720.; z0, dz = 60., 3.1; h = w / n; g = (np.arange(n) + .5) * h; rng = np.random.default_rng(77); F = np.full((nz, n, n), -9., np.float32); DN = np.zeros((nz, n, n), np.float32); zz = z0 + (np.arange(nz) + .5) * dz
+    n, nz = PN, 128; x0, y0, w = 392., -84., 720.; z0, dz = 60., 2.7; h = w / n; g = (np.arange(n) + .5) * h; rng = np.random.default_rng(77); F = np.full((nz, n, n), -9., np.float32); DN = np.zeros((nz, n, n), np.float32); zz = z0 + (np.arange(nz) + .5) * dz
     ax = lambda s: (572 + .84 * s + .00030 * s * s, 446 - .60 * s - .00015 * s * s, 100 + .50 * s - .0003 * s * s, 13 + .20 * s)
     for i in range(190):                                                      # sbuffi sferici lungo l'asse
         s = 520 * rng.random() ** .85; x, y, z, R = ax(s); d = rng.normal(size=3) * R * .55; x, y, z = x + d[0], y + d[1], z + d[2] * .8; R *= rng.uniform(.28, .8); k = [np.clip(int((c - o) / q), 0, m) for c, o, q, m in ((x - R * 1.7, x0, h, n), (x + R * 1.7, x0, h, n), (y - R * 1.7, y0, h, n), (y + R * 1.7, y0, h, n), (z - R * 1.7, z0, dz, nz), (z + R * 1.7, z0, dz, nz))]
         q = np.s_[k[4]:k[5], k[2]:k[3], k[0]:k[1]]; Z, Y, X = np.meshgrid(zz[q[0]] - z, y0 + g[q[1]] - y, x0 + g[q[2]] - x, indexing='ij', sparse=True); f = ((1 - np.sqrt(Z * Z + Y * Y + X * X) / R) * min(1, .45 + R / 60)).astype(np.float32); F[q] = np.maximum(F[q], f)
     k = np.nonzero(F > -.6); Z, Y, X = zz[k[0]].astype(np.float32), (y0 + g[k[1]]).astype(np.float32), (x0 + g[k[2]]).astype(np.float32); s = np.clip((X - 572) * .80 - (Y - 446) * .60, 0, 700); b = 0; wx, wy = 10 * noise3(Z, Y, X, 44, 5), 10 * noise3(Z, Y, X, 44, 6)
-    for o, (sz, a) in enumerate(((42, .70), (20, .52), (9.5, .36), (5, .22))): b = b + a * (2.1 * np.abs(noise3(Z, Y + wy, X + wx, sz, 11 + o)) - .62)
-    f = F[k] + b * .80; DN[k] = smooth(0, .22, f) * (.13 * np.exp(-s / 150) + .016) * smooth(500, 260, s + 60 * noise3(Z, Y, X, 60, 32)) * (.35 + .65 * smooth(-.5, .5, noise3(Z, Y, X, 64, 31)))
-    D = DN[::-1]; ts = np.zeros_like(D); L = SUN / SUN[2]; sh = (-L[1] * dz / h, L[0] * dz / h); cur = np.zeros((n, n), np.float32); ln = float(np.linalg.norm(L)) * dz     # dall'alto in basso, verso la luce
-    for i in range(nz): cur = nd.shift(cur + (D[i - 1] * ln if i else 0), (-sh[0], -sh[1]), order=1, mode='constant'); ts[i] = cur + D[i] * ln * .5
-    up = np.cumsum(D, 0) * dz; Tv = np.exp(-(up - D * dz)); al = 1 - np.exp(-D * dz); occ = nd.gaussian_filter(up, (0, 7, 7)); Zv = zz[::-1]
-    sun = .95 * np.exp(-ts) + .30 * np.exp(-ts * .25) + .07 * np.exp(-ts * .06); sky = .10 + .55 * np.exp(-occ * .8)
+    for o, (sz, a) in enumerate(((42, .78), (20, .60), (9.5, .44), (4.6, .30))): b = b + a * (2.1 * np.abs(noise3(Z, Y + wy, X + wx, sz, 11 + o)) - .62)
+    f = F[k] + b * .98 - .04; DN[k] = smooth(0, .25 + .5 * np.exp(-s / 45), f) * (.17 * np.exp(-s / 190) * smooth(-10, 90, s) + .027) * smooth(500, 260, s + 60 * noise3(Z, Y, X, 60, 32)) * (.35 + .65 * smooth(-.5, .5, noise3(Z, Y, X, 64, 31)))
+    del F; D = nd.gaussian_filter(DN, (1.7, .5, .5))[::-1]; ts = np.zeros(D.shape, np.float16); L = SUN / SUN[2]; sh = (-L[1] * dz / h, L[0] * dz / h); ln = float(np.linalg.norm(L)) * dz; cur, up, ss, sk, sg = (np.zeros((n, n), np.float32) for _ in range(5))
+    for i in range(nz):                                                       # dall'alto in basso: strato per strato
+        cur = nd.shift(cur + (D[i - 1] * ln if i else 0), (-sh[0], -sh[1]), order=1, mode='constant'); t = cur + D[i] * ln * .5; ts[i] = t; a = np.exp(-up) * (1 - np.exp(-D[i] * dz)); up = up + D[i] * dz
+        ss += a * (1.2 * np.exp(-t) + .24 * np.exp(-t * .22) + .05 * np.exp(-t * .05)); sk += a * (.06 + .55 * np.exp(-nd.gaussian_filter(up, 8) * .8)); sg += a * math.exp(-(zz[nz - 1 - i] - 60) / 45)
     gx, gy = np.meshgrid(x0 + g, y0 + g); Hg = samp(MAPS['H'], gx, gy) * 100; e = np.maximum(z0 + dz - Hg, 0); iz = (zz[-1] - np.maximum(Hg, z0 + dz)) / dz
-    MAPS.update(pl_s=(Tv * al * sun).sum(0), pl_k=(Tv * al * sky).sum(0), pl_t=np.exp(-up[-1]), pl_g=(Tv * al * np.exp(-(Zv - 60) / 45)[:, None, None]).sum(0), pl_box=np.array([x0, y0, w]),
-                pl_sh=np.exp(-.8 * nd.map_coordinates(ts, [iz, (gy - e * L[1] - y0) / h - .5, (gx + e * L[0] - x0) / h - .5], order=1, mode='constant')))
+    ss, sk = nd.gaussian_filter(ss, .8), nd.gaussian_filter(sk, .8); MAPS.update(pl_s=ss, pl_k=sk, pl_t=np.exp(-up), pl_g=sg, pl_box=np.array([x0, y0, w]),
+                pl_sh=np.exp(-.8 * nd.map_coordinates(ts.astype(np.float32), [iz, (gy - e * L[1] - y0) / h - .5, (gx + e * L[0] - x0) / h - .5], order=1, mode='constant')))
 
 
 # ------------------------------------------------------------------ calcolo pesante, con cache su disco legata al codice sorgente
@@ -192,7 +193,7 @@ def compute():
     for g in glob.glob(os.path.join(zl.OUT, '.w19_*.npz')): os.remove(g)
     t0 = time.time(); rng = np.random.default_rng(7); X, Y, H, FL, r, th, lake, rim = terrain()
     P = lambda a, d, life, sp=0.: (500 + 100 * d * math.cos(a), 500 + 100 * d * math.sin(a), math.cos(a + sp), math.sin(a + sp), life)
-    old = [P(2.05, 1.75, .9), P(5.75, 1.7, .8), P(.62, 1.7, 1.), P(2.75, 1.75, .8), P(4.3, 1.7, .6)]; To = flow(H, old, rng, 1500, 8, 300, 7, .006)[0]; H = H + To * .8
+    old = [P(2.05, 1.75, .9), P(5.75, 1.7, .8), P(.62, 1.7, 1.), P(2.75, 1.75, .8), P(4.3, 1.7, .6)]; To = flow(H, old, rng, 1500, 10, 330, 13, .007)[0]; H = H + To * .8
     hot = [P(1.22, 1.0, 1.0)] * 6 + [P(.10, 1.02, .62)] * 2 + [(372, 610, -.8, .6, .72)] * 3
     T, age, vx, vy, W = flow(H, hot, rng, 1700, 14, 430, 5.0, .007); k = smooth(1.0, 1.05, r / lake); T, W = T * k, W * k; H = H + T * .8
     gy, gx = np.gradient(H); MAPS.update(H=H, FL=FL, T=T, To=To, age=age, vx=vx, vy=vy, W=W, lake=lake.astype(np.float32), rim=rim.astype(np.float32), slope=np.hypot(gx, gy) * 100, curv=nd.gaussian_filter(H, 1.2) - nd.gaussian_filter(H, 5))
@@ -211,17 +212,17 @@ def paint(X, Y):
     """alle coordinate date: colore, calore, rilievo fine (in unità Blender), lucentezza"""
     M = MAPS; s = lambda k: samp(M[k], X, Y); H, r = s('H'), np.hypot(X - 500, Y - 500) / 100; slope, curv, T, To = s('slope'), s('curv'), s('T'), s('To')
     n1, n2, n3, n4 = fbm(X, Y, 160, 61, 5), fbm(X, Y, 40, 71, 4), fbm(X, Y, 7, 81, 4), noise(X, Y, 1.1, 87)
-    C = mix(rgb('#594332'), rgb('#3b2d24'), smooth(-.5, .5, n1 + .3 * n3)); C = mix(C, rgb('#665546'), smooth(.15, .8, n2 + n3 * .4) * .3)
-    fl = np.log1p(s('FL') * 300); C = mix(C, rgb('#6e5b49'), smooth(.8, 4., fl + .8 * n3) * smooth(.006, -.012, curv) * .4)                                 # sedimento chiaro nei solchi
-    C = mix(C, rgb('#2b211a'), smooth(.004, .02, curv) * .5); C = mix(C, rgb('#3b2f28'), smooth(.42, .8, slope + .1 * n3) * .55)                      # creste e scarpate
-    ash = np.exp(-np.clip(r - 1.55, 0, 9) / .7) * smooth(-.7, .3, n1 + .5 * n2); C = mix(C, rgb('#352f2d'), ash * .8)                                  # cenere fresca
-    red = smooth(.0, .7, fbm(X, Y, 70, 91, 5) + .5 * np.exp(-((r - 1.72) / .25) ** 2)) * smooth(2.5, 1.6, r); C = mix(C, rgb('#63301f'), red * .62)
-    sul = smooth(.30, .8, fbm(X, Y, 38, 101, 5) * .9 + .32 * np.exp(-((r - 1.64) / .13) ** 2)) * smooth(2.0, 1.7, r) * smooth(1.15, 1.4, r); C = mix(C, rgb('#9c8a55'), sul * .55)
+    C = mix(rgb('#49382b'), rgb('#30251d'), smooth(-.5, .5, n1 + .3 * n3)); C = mix(C, rgb('#54463a'), smooth(.15, .8, n2 + n3 * .4) * .3)
+    fl = np.log1p(s('FL') * 300); C = mix(C, rgb('#5c4c3d'), smooth(.8, 4., fl + .8 * n3) * smooth(.006, -.012, curv) * .4)                                 # sedimento chiaro nei solchi
+    C = mix(C, rgb('#231b15'), smooth(.004, .02, curv) * .5); C = mix(C, rgb('#302620'), smooth(.42, .8, slope + .1 * n3) * .55)                      # creste e scarpate
+    ash = np.exp(-np.clip(r - 1.55, 0, 9) / .7) * smooth(-.7, .3, n1 + .5 * n2); C = mix(C, rgb('#2b2725'), ash * .8)                                  # cenere fresca
+    red = smooth(.0, .7, fbm(X, Y, 70, 91, 5) + .5 * np.exp(-((r - 1.72) / .25) ** 2)) * smooth(2.5, 1.6, r); C = mix(C, rgb('#582a1b'), red * .62)
+    sul = smooth(.30, .8, fbm(X, Y, 38, 101, 5) * .9 + .32 * np.exp(-((r - 1.64) / .13) ** 2)) * smooth(2.0, 1.7, r) * smooth(1.15, 1.4, r); C = mix(C, rgb('#8f7d4c'), sul * .5)
     rim, lake = s('rim'), s('lake'); ins = smooth(rim + .03, rim - .05, r); b = np.sin(H * 62 + 1.6 * n2 + .5 * n3) * .5 + .5; b2 = np.sin(H * 21 + 2 * n1) * .5 + .5   # pareti stratificate
-    W = mix(mix(rgb('#3d312c'), rgb('#6d5344'), b * smooth(-.6, .5, n2)), rgb('#63351f'), b2 * .5); W = mix(W, rgb('#242020'), smooth(-.1, .6, n2 + .4 * n3) * .6); C = mix(C, W, ins)
-    C = C * (1 + .26 * n3 + .10 * n2 + .12 * n4)[..., None]; o = smooth(.0012, .004, To + .001 * n3); C = mix(C, mix(rgb('#1f1b1a'), rgb('#3a322d'), smooth(-.4, .6, n2 + n3 * .6)), o * .85)
+    W = mix(mix(rgb('#3d312c'), rgb('#6d5344'), b * smooth(-.2, .7, n2) * .7), rgb('#63351f'), b2 * .5); W = mix(W, rgb('#242020'), smooth(-.1, .6, n2 + .4 * n3) * .6); C = mix(C, W, ins)
+    C = C * (1 + .26 * n3 + .10 * n2 + .12 * n4)[..., None]; o = smooth(.0012, .004, To + .001 * n3); C = mix(C, mix(rgb('#191615'), rgb('#312b28'), smooth(-.4, .6, n2 + n3 * .6)), o * .92)
     rk = fbm(X, Y, 9, 301, 4, ridged=True); off = smooth(lake + .01, lake + .12, r); sp = smooth(.42, .75, noise(X, Y, 5.5, 305) + .35 * n4) * smooth(-.2, .5, n2)              # roccia e massi
-    D = off * (.0085 * rk * (.5 + slope) + .0045 * fbm(X, Y, 2.6, 311, 2) + .007 * sp) + o * .006 * fbm(X, Y, 4, 111, 3, ridged=True); gls = o * .3; heat = np.zeros_like(X)
+    D = off * (1 + 1.1 * ins) * (.0085 * rk * (.5 + slope) + .0045 * fbm(X, Y, 2.6, 311, 2) + .007 * sp) + o * .006 * fbm(X, Y, 4, 111, 3, ridged=True); gls = o * .3; heat = np.zeros_like(X)
     # --- colate attive
     lv = smooth(.0014, .0032, T + .0007 * n3); q = lv > .01
     if q.any():
@@ -230,17 +231,17 @@ def paint(X, Y):
             px, py = x.copy(), y.copy()
             for i in range(11): u += noise(px, py, 5.0, 121) + .8 * noise(px, py, 2.2, 122); a, c = samp(M['vx'], px, py), samp(M['vy'], px, py); px += sg * a * 1.2; py += sg * c * 1.2
         u /= 10; ag, den = samp(M['age'], x, y), samp(M['W'], x, y); cool = np.exp(-ag / 190); (e, _, h), (e2, _, h2) = cracks(x, y, 8.5, 131, .4), cracks(x, y, 3.4, 141, .4)
-        ch = smooth(.70, 1.02, den * (.62 + .50 * cool) + .20 * u); ck = np.maximum(np.exp(-(e / (.25 + .8 * h * h)) ** 1.4) * (.3 + .7 * h), .6 * np.exp(-(e2 / .3) ** 1.4) * h2 * h2)
-        heat[q] = np.clip(np.maximum(ch * (.50 + .52 * cool) * (.82 + .3 * u), ck * (.16 + .80 * cool) * smooth(.12, .6, den)), 0, 1) * lv[q]; C[q] = mix(C[q], mix(rgb('#171312'), rgb('#3b322e'), smooth(-.8, .8, u)), lv[q])
-        D[q] += lv[q] * (.007 * u - .006 * ck - .005 * ch); gls[q] = np.maximum(gls[q], .7 * lv[q])
+        ch = smooth(.70, 1.02, den * (.62 + .50 * cool) + .20 * u); ck = np.maximum(np.exp(-(e / (.25 + .8 * h * h)) ** 1.4) * (.3 + .7 * h), .6 * np.exp(-(e2 / .3) ** 1.4) * h2 ** 2 * smooth(.25, .7, cool))
+        heat[q] = np.clip(np.maximum(ch * (.50 + .52 * cool) * (.82 + .3 * u), ck * (.12 + .86 * cool) * smooth(.2, .7, den + .2 * u)), 0, 1) * lv[q]; C[q] = mix(C[q], mix(rgb('#100e0e'), rgb('#2e2826'), smooth(-.8, .8, u)), lv[q])
+        D[q] += lv[q] * (.007 * u - .006 * ck - .005 * ch); gls[q] = np.maximum(gls[q], .35 * lv[q])
     # --- lago: zolle di crosta con fratture vive
     lk = smooth(lake + .012, lake - .012, r); q = lk > .003
     if q.any():
         x, y = X[q], Y[q]; rr, ln = r[q], lake[q]; (big, idb, hb), (m, _, hm), (f, _, hf) = cracks(x, y, 27., 151, .26), cracks(x, y, 9.5, 161, .35), cracks(x, y, 3.2, 171, .4)
         wob = fbm(x, y, 30, 181, 3); act = np.clip(.55 + .9 * wob + .55 * smooth(.55, .97, rr / ln), 0, 1.25) * (.06 + .94 * smooth(.16, .60, rr + .06 * wob)); wd = (.35 + 2.4 * hb ** 2.2) * act; c1 = np.exp(-(big / (wd + .12)) ** 1.35) * np.clip(.35 + .9 * hb, 0, 1)
         c2 = np.exp(-(m / (.16 + .55 * hm ** 3 * act)) ** 1.3) * hm * act * .75; c3 = np.exp(-(f / .16) ** 1.3) * hf ** 2 * act * .42; shore = np.exp(-np.clip(ln - rr, 0, 1) / .014) * np.clip(.35 + 1.2 * noise(x, y, 13, 191), 0, 1); glow = np.exp(-big / 4.5) * hb * act * .15
-        heat[q] = np.maximum(heat[q], np.clip(np.maximum.reduce([c1 * (.55 + .5 * act), c2, c3, shore * .9]) + glow, 0, 1) * lk[q]); rop = np.sin(big * 2.4 + 2.5 * noise(x, y, 7, 201)) * np.exp(-big / 5); sk = smooth(-.6, .7, noise(x, y, 11, 211) + .6 * fbm(x, y, 4, 221, 3) + .5 * rop)
-        cc = mix(rgb('#131112'), rgb('#4a4543'), sk * (.55 + .45 * np.sin(idb * 7.7))) * (.16 + .84 * smooth(.06, .60, rr))[..., None]; C[q] = mix(C[q], cc, lk[q]); D[q] += lk[q] * (.006 * rop + .005 * sk + .004 * np.sin(idb * 5.1) * smooth(0, 2, big) - .010 * c1 - .004 * c2); gls[q] = np.maximum(gls[q], lk[q] * smooth(.1, .6, rr))
+        heat[q] = np.maximum(heat[q], np.clip(np.maximum.reduce([c1 * (.55 + .5 * act), c2, c3, shore * .9]) + glow, 0, 1) * lk[q]); vent = .02 + .98 * smooth(.10, .62, rr + .10 * wob); rop = smooth(-.3, .5, noise(x, y, 19, 206)) * np.sin(big * (2.0 + .5 * noise(x, y, 40, 207)) + 2.5 * noise(x, y, 7, 201)) * np.exp(-big / 5); sk = smooth(-.6, .7, noise(x, y, 11, 211) + .6 * fbm(x, y, 4, 221, 3) + .5 * rop)
+        cc = mix(rgb('#131112'), rgb('#4a4543'), sk * (.55 + .45 * np.sin(idb * 7.7))) * vent[..., None]; C[q] = mix(C[q], cc, lk[q]); D[q] += lk[q] * (.0045 * rop + .005 * sk + .004 * np.sin(idb * 5.1) * smooth(0, 2, big) - .010 * c1 - .004 * c2); gls[q] = np.maximum(gls[q], lk[q] * vent * (.5 + .5 * sk))
     for x, y, z in SPAT:                                                              # lapilli incandescenti
         k = (np.abs(X[0] - x) < 4 * z, np.abs(Y[:, 0] - y) < 4 * z)
         if k[0].any() and k[1].any(): k = np.ix_(k[1], k[0]); heat[k] = np.maximum(heat[k], np.exp(-((X[k] - x) ** 2 + (Y[k] - y) ** 2) / (z * z)) * min(1, .5 + .5 * z))
@@ -259,13 +260,13 @@ def shade(X, Y):
     """radianza lineare alle coordinate date (griglia regolare)"""
     M = MAPS; s = lambda k: samp(M[k], X, Y); v = lambda A, o=1: np.stack([samp(A[..., k], X, Y, o) for k in range(A.shape[-1])], -1); d = float(X[0, 1] - X[0, 0]) / 100
     C, heat, D, gls = paint(X, Y); gy, gx = np.gradient(samp(M['H'], X, Y, 3) + D, d); N = np.stack([-gx, gy, np.ones_like(gx)], -1); N /= np.linalg.norm(N, axis=-1, keepdims=True); L = SUN / np.linalg.norm(SUN)
-    bx, by, bw = M['pl_box']; pl = lambda k, cv=0.: np.maximum(nd.map_coordinates(M[k], [(Y - by) / bw * 352 - .5, (X - bx) / bw * 352 - .5], order=3, mode='constant', cval=cv), 0)[..., None]
+    bx, by, bw = M['pl_box']; pl = lambda k, cv=0.: np.maximum(nd.map_coordinates(M[k], [(Y - by) / bw * PN - .5, (X - bx) / bw * PN - .5], order=3, mode='constant', cval=cv), 0)[..., None]
     sh = np.minimum(pl('pl_sh', 1.), 1); ao = s('ao')[..., None] ** 1.3; dif = np.clip((N * L).sum(-1), 0, 1)[..., None] * s('sun')[..., None] * sh
     hv = L + [0, 0, 1]; hv = hv / np.linalg.norm(hv); spec = np.clip((N * hv).sum(-1), 0, 1)[..., None] ** 26 * gls[..., None] * s('sun')[..., None] * sh
     gl = v(M['glow']); gd = v(M['gdir']); face = np.clip(.45 + .9 * (N[..., 0] * gd[..., 0] - N[..., 1] * gd[..., 1]), .1, 2)[..., None]; irr = (.35 * gl[..., 0:3] + .7 * gl[..., 3:6] + 1.6 * gl[..., 6:9]) * face
-    l = C * (dif * np.array([3.0, 2.72, 2.34]) + ao * (.6 + .4 * N[..., 2:]) * np.array([.42, .52, .70]) + irr * np.array([1.6, 1.3, 1.3])) + spec * .10 * np.array([1, .95, .9]) + gls[..., None] * .012 * np.array([.7, .85, 1.1]) * ao
-    lava = ramp(heat); l = l * (1 - .85 * np.clip(lava.max(-1, keepdims=True), 0, 1)) + lava + .05 * gl[..., 0:3] + .05 * gl[..., 3:6] + .05 * gl[..., 6:9]
-    far = smooth(10, 300, (X - 572) * .8 - (Y - 446) * .6)[..., None]; alb = np.array([.25, .215, .19]) * (1 - far) + np.array([.54, .49, .445]) * far
+    l = C * (dif * np.array([3.5, 3.12, 2.62]) + ao * (.6 + .4 * N[..., 2:]) * np.array([.36, .45, .62]) + irr * np.array([1.6, 1.3, 1.3])) + spec * .10 * np.array([1, .95, .9]) + gls[..., None] * .012 * np.array([.7, .85, 1.1]) * ao
+    lava = ramp(heat); l = l * (1 - .85 * np.clip(lava.max(-1, keepdims=True), 0, 1)) + lava + .06 * gl[..., 0:3] + .07 * gl[..., 3:6] + .11 * gl[..., 6:9] * np.array([1, .8, .7])
+    far = smooth(10, 300, (X - 572) * .8 - (Y - 446) * .6)[..., None]; alb = np.array([.19, .16, .14]) * (1 - far) + np.array([.46, .415, .375]) * far
     return l * np.minimum(pl('pl_t', 1.), 1) + alb * (pl('pl_s') * np.array([1.55, 1.42, 1.25]) + pl('pl_k') * np.array([.40, .47, .58])) + pl('pl_g') * gl[..., 6:9] * np.array([1.0, .75, .6]) * 1.3
 
 

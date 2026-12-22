@@ -73,10 +73,10 @@ def ciuffo(rng, n=60, R=.16, lung=(.16, .34), larg=(.013, .021), apre=(.15, 1.15
     return sorgente(mesh('ciuffo', V.reshape(-1, 3), F, mat, {'t': np.tile(np.repeat(t, 3), n), 'tinta': np.repeat(rng.random(n), k * 3)}))
 
 
-def mat_erba(nome='erba', punte=('#3d5f22', '#7ba044', '#aac46a'), secco='#b3a468', trasl=.35):
+def mat_erba(nome='erba', punte=('#35641f', '#6fa044', '#a6c66c'), secco='#b9aa72', trasl=.35):
     k = Nodi(nome); t = k.attr('t'); q = k.attr('tinta'); p = k.pos(); rn = k.n('ObjectInfo').outputs['Random']
     c = k.ramp(k.math('ADD', k.math('MULTIPLY', q, .75), k.math('MULTIPLY', rn, .25)), [(0, punte[0]), (.5, punte[1]), (1, punte[2])])
-    c = k.mix(k.rng(k.noise(p, .75, 4), .35, .7, 0, .55), c, k.mix(.5, c, '#8fa03c')); c = k.mix(k.rng(q, .93, .96), c, secco)      # chiazze e fili secchi
+    c = k.mix(k.rng(k.noise(p, .62, 5, .6), .42, .66, 0, .8), c, k.mix(.45, c, '#9fae4e')); c = k.mix(k.rng(k.noise(k.scala(p, (1, 1, 0)), 1.1, 4, .65), .50, .64, 0, .75), c, k.mix(.75, c, '#58803c', 'MULTIPLY')) if nome == 'erba' else c; c = k.mix(k.rng(q, .93, .96), c, secco)      # chiazze e fili secchi
     c = k.mix(k.rng(t, 0, .6, .75, 0), c, k.mix(1.0, c, '#46502c', 'MULTIPLY')); c = k.mix(k.rng(t, .9, 1, 0, .35), c, '#c2b878')
     d = k.n('BsdfPrincipled', {'Base Color': c, 'Roughness': .48, 'Specular IOR Level': .35}); r = k.n('BsdfTranslucent', {'Color': k.mix(.4, c, '#b8d040')}); k.shader(k.n('MixShader', {0: trasl, 1: d.outputs[0], 2: r.outputs[0]}).outputs[0]); return k.m
 
@@ -89,11 +89,11 @@ def prato(rng):
     m = mat_erba(); corti = [ciuffo(rng, 64, mat=m) for _ in range(10)]; alti = [ciuffo(rng, 26, .10, (.28, .5), (.015, .024), (.1, .9), m, 8) for _ in range(5)]
     def zolla(lato): n = int(64 * (lato / .076) ** 2); return ciuffo(rng, n, lato, mat=m, quadra=True)
     grandi, medie = [zolla(.532) for _ in range(6)], [zolla(.266) for _ in range(6)]; modelli = grandi + medie + corti + alti; dati = []      # (P, rotazione, scala, modello)
-    vuoto = lambda P: np.minimum(distanza(P), np.hypot(*(P - FORMICAIO).T) - .60); celle_ = lambda g: np.stack(np.meshgrid(g, g), -1).reshape(-1, 2)
+    vuoto = lambda P: np.minimum(distanza(P), np.hypot(*(P - FORMICAIO).T) - .68); celle_ = lambda g: np.stack(np.meshgrid(g, g), -1).reshape(-1, 2)
     P = celle_(np.arange(-5.3, 5.4, .532)); ok = vuoto(P) > .42; n = ok.sum(); dati.append((P[ok], np.c_[np.zeros((n, 2)), rng.integers(0, 4, n) * np.pi / 2], np.ones(n), rng.integers(0, 6, n)))
     P = (P[~ok][:, None] + celle_(np.array([-.133, .133]))[None]).reshape(-1, 2); ok = vuoto(P) > .21; n = ok.sum(); dati.append((P[ok], np.c_[np.zeros((n, 2)), rng.integers(0, 4, n) * np.pi / 2], np.ones(n), 6 + rng.integers(0, 6, n)))
-    P = (P[~ok][:, None] + celle_(np.array([-.095, -.019, .057]) + .019)[None]).reshape(-1, 2); P = P + rng.normal(0, .022, P.shape); d = distanza(P); f = np.hypot(*(P - FORMICAIO).T); ok = (d > .02) & (f > .52 + .16 * rng.random(len(P))); P, d, f = P[ok], d[ok], f[ok]; n = len(P)
-    ds = np.hypot(*(P - STAGNO).T); alto = (ds < 1.75) & (d < .10) & (rng.random(n) < .35); sc = rng.uniform(.8, 1.15, n) * np.where(alto, 1, np.clip(.5 + 2.6 * d, .5, 1)) * np.where(f < .8, .8, 1); dati.append((P, np.c_[rng.normal(0, .12, (n, 2)), rng.uniform(0, 6.3, n)], sc, np.where(alto, 22 + rng.integers(0, 5, n), 12 + rng.integers(0, 10, n))))
+    P = (P[~ok][:, None] + celle_(np.array([-.095, -.019, .057]) + .019)[None]).reshape(-1, 2); P = P + rng.normal(0, .022, P.shape); d = distanza(P); f = np.hypot(*(P - FORMICAIO).T); ok = (d > .02) & (f > .60 + .16 * rng.random(len(P))); P, d, f = P[ok], d[ok], f[ok]; n = len(P)
+    ds = np.hypot(*(P - STAGNO).T); alto = (ds < 1.75) & (d < .10) & (rng.random(n) < .35); sc = rng.uniform(.8, 1.15, n) * np.where(alto, 1, np.clip(.5 + 2.6 * d, .5, 1)) * np.where(f < .9, .75, 1); dati.append((P, np.c_[rng.normal(0, .12, (n, 2)), rng.uniform(0, 6.3, n)], sc, np.where(alto, 22 + rng.integers(0, 5, n), 12 + rng.integers(0, 10, n))))
     P = rng.uniform(-5.2, 5.2, (420, 2)); P = P[vuoto(P) > .3]; n = len(P); dati.append((P, np.c_[np.zeros((n, 2)), rng.uniform(0, 6, n)], rng.uniform(.6, .95, n), 22 + rng.integers(0, 5, n)))
     P, ro, sc, i = (np.concatenate(x) for x in zip(*dati)); sparpaglia('Erba', np.c_[P, np.full(len(P), -.01)], ro, sc, i, modelli); print('[zl] zolle', len(P))
     # trifoglio a chiazze
@@ -108,6 +108,16 @@ def prato(rng):
                 q.add(np.stack([c0[0] + x * math.cos(a) - y * math.sin(a), c0[1] + x * math.sin(a) + y * math.cos(a), c0[2] + z + inc[0] * x + inc[1] * y], -1).reshape(-1, 3), griglia(7, 9, False), t=u.ravel())
         tri.append(sorgente(q.obj('tri', k.m)))
     P = rng.uniform(-5, 5, (9000, 2)); ok = (rng.random(9000) < np.clip((fbm(P, 8, 1.7, 3) - .55) * 1.3, 0, .75) * np.clip(4.6 - np.hypot(*P.T), .15, 1)) & (distanza(P) > .05) & (np.hypot(*(P - FORMICAIO).T) > .62); P = P[ok]; n = len(P); sparpaglia('Trifogli', np.c_[P, rng.uniform(-.02, .05, n)], np.stack([rng.normal(0, .15, n), rng.normal(0, .15, n), rng.uniform(0, 6, n)], 1), rng.uniform(.6, 1.05, n), rng.integers(0, 4, n), tri)
+
+
+    # piantaggine e altre erbacce a rosetta
+    k = Nodi('rosetta', rough=.5); v, t = k.attr('v'), k.attr('t'); ra = k.math('PINGPONG', k.math('MULTIPLY', v, 2.5), .5); c = k.mix(k.noise(k.pos(), 4, 3), '#3d6c26', '#6b9440'); k.bsdf(Base_Color=k.mix(k.rng(ra, .06, 0, 0, .5), c, '#a9c080'), Normal=k.bump(ra, .5, .01)); ros = []
+    for _ in range(5):
+        q = Pezzi(); n = rng.integers(7, 12)
+        for j in range(n):
+            L = rng.uniform(.15, .26); V, F, t = petalo(L, L * rng.uniform(.24, .32), rng.uniform(.25, .7), -.45, 14, 9, 1.35); V[:, 1] += .02 * np.sin(t * 9 + j); a = j * 2.4 + rng.normal(0, .2); c_, s_ = math.cos(a), math.sin(a); q.add(np.stack([c_ * V[:, 0] - s_ * V[:, 1], s_ * V[:, 0] + c_ * V[:, 1], V[:, 2] + .09 + .005 * j], 1), F, t=t, v=np.tile(np.linspace(-1, 1, 9), 14))
+        ros.append(sorgente(q.obj('rosetta', k.m)))
+    P = rng.uniform(-4.7, 4.7, (70, 2)); P = P[(distanza(P) > .22) & (np.hypot(*(P - FORMICAIO).T) > .95) & (np.hypot(*(P - CESPO).T) > 1.2)]; n = len(P); sparpaglia('Rosette', np.c_[P, np.zeros(n)], np.c_[rng.normal(0, .1, (n, 2)), rng.uniform(0, 6, n)], rng.uniform(.6, 1.1, n), rng.integers(0, 5, n), ros)
 
 
 # ================================================================ pietre
@@ -265,7 +275,7 @@ def formica(rng, mat):
 
 
 def alt_formicaio(p):
-    d = p - FORMICAIO; r = np.hypot(*d.T); a = np.arctan2(d[:, 1], d[:, 0]); R = .66 * (1 + .10 * np.sin(2 * a + 1) + .07 * np.sin(5 * a)); q = np.clip(1 - r / R, 0, 1); return .38 * zl.smooth(0, 1, q) + .03 * fbm(d, 9, 7, 4) * np.clip(q * 4, 0, 1) - .16 * np.exp(-(r / .065) ** 2)
+    d = p - FORMICAIO; r = np.hypot(*d.T); a = np.arctan2(d[:, 1], d[:, 0]); R = .72 * (1 + .10 * np.sin(2 * a + 1) + .07 * np.sin(5 * a)); q = np.clip(1 - r / R, 0, 1); return .38 * zl.smooth(0, 1, q) + .03 * fbm(d, 9, 7, 4) * np.clip(q * 4, 0, 1) - .16 * np.exp(-(r / .065) ** 2)
 
 
 def formicaio(rng):
@@ -273,7 +283,7 @@ def formicaio(rng):
     n = 190; g = np.linspace(-.9, .9, n); P = np.stack(np.meshgrid(g, g), -1).reshape(-1, 2) + FORMICAIO; h = alt_formicaio(P); r = np.hypot(*(P - FORMICAIO).T); mesh('mucchio', np.c_[P, h - .02 * (r > .5) - .03 * (r > .66)], griglia(n, n, False), su)
     gr = []
     for i in range(7): V, F = ellissoide((0, 0, 0), (1, .85, .75), 14, 18); V = V * (1 + .22 * fbm(V, 50 + i, 2.0, 3)[:, None]); gr.append(sorgente(mesh('grumo', V, F, su)))
-    m = 17000; a = rng.uniform(0, 6.3, m); r = np.abs(rng.normal(0, .37, m)) + .03; P = FORMICAIO + np.stack([r * np.cos(a), r * np.sin(a)], 1); ok = r < .95; P, r = P[ok], r[ok]; m = len(P); s = np.clip(rng.lognormal(-4.55, .42, m), .005, .034) * (1 - .35 * (r > .62)); sparpaglia('Grumi', np.c_[P, alt_formicaio(P) + s * .3], rng.uniform(0, 6.3, (m, 3)), s, rng.integers(0, 7, m), gr)
+    m = 17000; a = rng.uniform(0, 6.3, m); r = np.abs(rng.normal(0, .40, m)) + .03; P = FORMICAIO + np.stack([r * np.cos(a), r * np.sin(a)], 1); ok = r < .95; P, r = P[ok], r[ok]; m = len(P); s = np.clip(rng.lognormal(-4.55, .42, m), .005, .034) * (1 - .35 * (r > .62)); sparpaglia('Grumi', np.c_[P, alt_formicaio(P) + s * .3], rng.uniform(0, 6.3, (m, 3)), s, rng.integers(0, 7, m), gr)
     # aghi e fuscelli
     k = Nodi('fuscelli', rough=.7); k.bsdf(Base_Color=k.ramp(k.attr('tinta'), [(0, '#4a3018'), (.6, '#8a6a3c'), (1, '#b8a06a')])); P = FORMICAIO + rng.normal(0, .3, (150, 2)); D = rng.normal(0, 1, (150, 3)) * [1, 1, .15]; peli('aghi', np.c_[P, alt_formicaio(P) + .022], D, .13, .0042, k.m, rng, ricci=.05, punta=.7)
     k = Nodi('formica', rough=.28, coat=.3); k.bsdf(Base_Color=k.attr('Col', 'Color')); ff = [formica(rng, k.m) for _ in range(5)]; P = [], []
@@ -329,12 +339,42 @@ def fiori(rng):
     P, Q, S, G, H = map(np.concatenate, (P, Q, S, G, H)); sparpaglia('Lavanda', P, Q, S, rng.integers(0, 6, len(P)), sp); sparpaglia('LavFoglie', G, H, rng.uniform(.8, 1.2, len(G)), rng.integers(0, 3, len(G)), cu)
 
 
+# ================================================================ farfalle e ombra degli alberi
+def farfalla(x, y, z, yaw, S, tipo, inc=.12):
+    """Farfalla ad ali aperte; tipo 0 = vanessa arancio, 1 = cavolaia bianca."""
+    ant = [(.0, .03), (.30, .30), (.72, .60), (.92, .66), (.98, .56), (.90, .34), (.80, .16), (.55, .02), (.25, -.05), (0, -.02)]; pos = [(0, .03), (.35, .06), (.66, .02), (.78, -.16), (.72, -.40), (.56, -.60), (.40, -.66), (.24, -.60), (.10, -.35), (0, -.06)]
+    q = Pezzi(); ar, ne, gi, bl, bi = (np.array(lin(c)) for c in ('#d8621a', '#1c120c', '#f0c86a', '#5c86c8', '#f4f2e6'))
+    for l in (1, -1):
+        for k, (c, h) in enumerate(((pos, 0), (ant, .012))):
+            c = curva(c, 110); o = np.array([.02, .0]); r = np.linspace(0, 1, 30)[:, None, None]; V = o + r * (c - o)[None]; a = np.linspace(0, 1, 110)[None] * np.ones((30, 1)); r = r[..., 0] * np.ones((1, 110)); X, Y = V[..., 0], V[..., 1]
+            ven = .02 * np.abs(np.sin(a * 24)) ** .5 * r; z0 = h + inc * X + ven * .6 + .03 * np.sin(X * 5 + k); m = lambda e0, e1, v: zl.smooth(e0, e1, v)[..., None]; sp = lambda u, v, R: 1 - m(R * .8, R * 1.25, np.hypot(X - u, Y - v))
+            if tipo == 0:
+                col = ar * (1 - .3 * r[..., None]) + gi * .22 * m(.45, .8, r); bor = m(.86, .91, r) * (np.clip((a - .30) * 8, 0, 1) * np.clip((.85 - a) * 8, 0, 1))[..., None]; col = col * (1 - bor) + ne * bor
+                pu = bor * (1 - m(.10, .22, np.abs(np.sin(a * 40)))) * m(.90, .92, r) * (1 - m(.955, .97, r)); col = col * (1 - pu) + bl * pu
+                for u, v, R in (((.36, .30, .055), (.52, .42, .06), (.70, .50, .055), (.50, .16, .04), (.62, .20, .035)) if k else ((.22, -.12, .13),)): p = sp(u, v, R); col = col * (1 - p) + ne * p
+                if k: p = sp(.80, .55, .04); col = col * (1 - p) + bi * p
+            else:
+                col = bi * (1 - .10 * (np.abs(np.sin(a * 24)) < .12))[..., None]
+                if k: p = np.clip(m(.80, .95, X) + sp(.60, .30, .05) + sp(.58, .14, .04), 0, 1); col = col * (1 - p) + ne * 1.8 * p
+            q.add(np.stack([Y, l * X + 0 * Y, z0], -1).reshape(-1, 3), griglia(30, 110, False), Col=np.clip(col, 0, 1).reshape(-1, 4))
+    for c, r in (((.05, 0, .03), (.13, .045, .045)), ((-.22, 0, .015), (.24, .032, .032)), ((.20, 0, .03), (.045, .04, .04))): V, F = ellissoide(c, r, 14, 16); q.add(V, F, Col=np.tile(ne * 1.5, (len(V), 1)))
+    for l in (1, -1): V, F = tubo(curva([(.23, .02 * l, .04), (.42, .10 * l, .09), (.60, .20 * l, .11)], 14), np.append(np.full(12, .006), [.014, .016]), 5); q.add(V, F, Col=np.tile(ne, (len(V), 1)))
+    k = Nodi('farfalla', rough=.6, sheen=.3); k.bsdf(Base_Color=k.attr('Col', 'Color')); ca, sa = math.cos(yaw), math.sin(yaw); (X, Y) = B(x, y); q.obj('farfalla', k.m, lambda p: np.stack([X + S * (ca * p[:, 0] - sa * p[:, 1]), Y + S * (sa * p[:, 0] + ca * p[:, 1]), z + S * p[:, 2]], 1))
+
+
+def fronde(rng, sole):
+    """Un albero fuori campo, in alto a sinistra: le sue foglie proiettano ombre screziate sul prato."""
+    d = np.array(sole, float); d /= np.linalg.norm(d); P = rng.uniform(-5.4, 5.4, (5200, 2)); f = fbm(P, 77, .9, 3) + .9 * zl.smooth(1.5, 6.5, -P[:, 0] + P[:, 1]) - .35; P = P[rng.random(len(P)) < np.clip(f * .8, 0, .75)]; n = len(P); L = rng.uniform(13, 17, n)[:, None]
+    fo, F, _ = petalo(.52, .15, .0, .1); m, _ = zl.material('fronda', '#3a6a20', .5); o = sorgente(mesh('fronda', fo, F, m)); sparpaglia('Fronde', np.c_[P, np.zeros(n)] + d * L, np.c_[rng.normal(0, .5, (n, 2)), rng.uniform(0, 6, n)], rng.uniform(.6, 1.2, n), np.zeros(n), [o]); print('[zl] fronde', n)
+
+
 def build():
     s = zl.reset(5); rng = np.random.default_rng(5); s.cycles.transparent_max_bounces = 8; s.cycles.max_bounces = 5; s.cycles.transmission_bounces = 4; s.cycles.diffuse_bounces = 2; s.cycles.debug_use_spatial_splits = True; s.cycles.adaptive_threshold = .05
     s.cycles.use_fast_gi = True; s.cycles.fast_gi_method = 'REPLACE'; s.cycles.ao_bounces_render = 1; s.world.light_settings.distance = .6; s.world.light_settings.ao_factor = .7
     prato(rng); sassi = pietre(rng, mat_pietra('sasso', ('#6a655c', '#98928a', '#b9b2a4'))); stagno(rng, sassi)
     la = pietre(rng, mat_pietra('lastra', ('#8a7a62', '#ab9a80', '#c6b89c'), .06), 8, True); P = np.array([[*B(x, y), .085] for x, y, r in PASSI]); n = len(P); sparpaglia('Passi', P, np.c_[rng.normal(0, .03, (n, 2)), rng.uniform(0, 6, n)], np.array([[r * 1.2, r * rng.uniform(.9, 1.08), 34] for *_, r in PASSI]) / 100, np.arange(n) % 8, la)
     cespo(rng); arnia(rng); formicaio(rng); fiori(rng)
+    farfalla(738, 292, .23, 2.2, .20, 0); farfalla(366, 604, .24, .4, .17, 1, .5); farfalla(236, 548, .62, 1.1, .19, 0, .35); fronde(rng, (-1, 1, 1.35))
     zl.sun((-1, 1, 1.35), 5.6, 1.0, (1, .94, .84)); ambiente('forest', .42, (0, 0, 40)); zl.camera(22)
 
 
