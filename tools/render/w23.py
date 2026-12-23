@@ -274,6 +274,16 @@ def ant_mats():
     return [ch, eye, hm]
 
 
+def settle(S, x, y, yaw, size):
+    """Appoggia una formica sul terreno vero: piano medio sotto zampe e corpo, poi la alza finché testa, torace e gastro stanno fuori dalla terra. Ritorna (altezza, (beccheggio, rollio), alzata)."""
+    c, q = math.cos(math.radians(yaw)), math.sin(math.radians(yaw)); bx, by, _ = P(x, y)
+    B = np.array([(u, v, b) for v, w, b in ((.44, .03, -.07), (.36, .09, -.07), (.26, .10, -.07), (.10, .05, -.05), (-.05, .04, -.05), (-.24, .07, -.09), (-.36, .11, -.11), (-.48, .07, -.09)) for u in (-w, 0, w)])
+    F = np.array([(s * u, v, -.105) for u, v in ((.32, .48), (.40, .0), (.33, -.38), (.24, .28), (.24, -.22)) for s in (-1, 1)]); A = np.vstack([B, F]); u, v = A[:, 0] * size, A[:, 1] * size
+    H = S.at(bx + u * c - v * q, by + u * q + v * c); W = np.r_[np.ones(len(B)), np.full(len(F), .6)]; k = np.linalg.lstsq(np.stack([np.ones(len(A)), v, u], 1) * W[:, None], H * W, rcond=None)[0]
+    tp, tr = np.clip(k[1], -.75, .75), np.clip(k[2], -.45, .45); h0 = float(np.average(H - v * tp - u * tr, weights=W)) + .105 * size; n = len(B); h = max(h0, float((H[:n] - v[:n] * tp - u[:n] * tr - A[:n, 2] * size).max()) + .035)
+    return h, (math.degrees(math.atan(tp)), -math.degrees(math.atan(tr))), h - h0
+
+
 def place(data, x, y, z, yaw, size, tilt=(0, 0), extra=()):
     """yaw in gradi: 0 = testa verso l'alto dell'immagine, positivo = antiorario; tilt = (beccheggio, rollio)."""
     M = Matrix.LocRotScale(Vector(P(x, y, z)), (Matrix.Rotation(math.radians(yaw), 3, 'Z') @ Matrix.Rotation(math.radians(tilt[0]), 3, 'X') @ Matrix.Rotation(math.radians(tilt[1]), 3, 'Y')).to_quaternion(), Vector((size,) * 3))
@@ -387,22 +397,28 @@ def build():
     A = [ant(f'formica{k}', rng, mats) for k in range(6)]; C = [ant(f'porta{k}', rng, mats, carry=True) for k in range(3)]; Q = ant('regina', rng, mats, queen=True); z = lambda x, y: float(S.at(*P(x, y)[:2])[0])
     bits, lz = leaves(rng, z)                                                                    # la grande foglia, tagliata ad archi dalle mandibole
     # --- operaie
-    W = [(598, 452, 112, 0), (582, 530, 52, 1), (452, 522, -62, 2), (462, 438, -128, 3), (541, 398, 176, 4), (330, 322, 70, 5), (250, 268, -140, 0), (345, 285, 95, 1), (222, 318, -80, 2), (262, 655, 200, 3), (345, 640, 150, 4), (228, 660, -130, 5), (398, 602, -45, 1),
-         (660, 566, 40, 2), (700, 592, -150, 3), (790, 600, 100, 4), (722, 318, 60, 5), (690, 188, 5, 0), (540, 790, 80, 1), (575, 806, -110, 2), (430, 742, 58, 3), (668, 820, 84, 4), (178, 706, 120, 0)]
+    W = [(598, 452, 112, 0), (582, 530, 52, 1), (452, 522, -62, 2), (462, 438, -128, 3), (541, 398, 176, 4), (330, 322, 70, 5), (250, 268, -140, 0), (368, 287, 95, 1), (510, 680, 150, 2), (262, 655, 200, 3), (345, 640, 150, 4), (228, 660, -130, 5), (322, 548, -50, 1),
+         (660, 566, 40, 2), (700, 592, -150, 3), (790, 600, 100, 4), (722, 318, 60, 5), (690, 188, 5, 0), (506, 788, 80, 1), (588, 812, -110, 2), (430, 742, 58, 3), (677, 821, 84, 4), (178, 706, 120, 0)]
     climb = {(598, 452), (462, 438), (452, 522)}                                                # queste tagliano: testa e zampe davanti sopra il margine della foglia
+    late = []                                                                                   # queste due salgono sul fungo: si appoggiano dopo averlo creato
     for x, y, a, k in W:
-        a += rng.uniform(-8, 8); sz = .76 * rng.uniform(.9, 1.08); ti = (rng.uniform(-10, 10), rng.uniform(-14, 14)); h = z(x, y) + .14
+        a += rng.uniform(-8, 8); sz = .76 * rng.uniform(.9, 1.08); ti = (rng.uniform(-10, 10), rng.uniform(-14, 14))
+        if (x, y) in ((700, 592), (790, 600)): late.append((x, y, a, k, sz)); continue
+        h, t, up = settle(S, x, y, a, sz); ti = (t[0] + .3 * ti[0], t[1] + .3 * ti[1])
         if (x, y) in climb: ti = (13, ti[1] * .4); c, q = math.cos(math.radians(a)), math.sin(math.radians(a)); h = max(lz(x - q * 30 * f, y - c * 30 * f) for f in (.7, 1, 1.25)) + .025
         place(A[k], x, y, h, a, sz, ti)
     for x, y, a, k in ((511, 539, 22, 3), (571, 512, 128, 5)): place(A[k], x, y, lz(x, y) + .042, a, .34)      # operaie minime sulla foglia
     for x, y, a, k in ((372, 380, 142, 0), (705, 240, 172, 1), (655, 387, 118, 2), (408, 590, 140, 0)):         # trasportatrici con il pezzo di foglia sopra la testa
-        M = place(C[k], x, y, z(x, y) + .15, a, .76); o = bpy.data.objects.new('carico', bits[k]); bpy.context.collection.objects.link(o); o.matrix_world = M @ Matrix.LocRotScale(Vector((.02, .56, .16)), (Matrix.Rotation(rng.uniform(0, 6), 3, 'Z') @ Matrix.Rotation(.7, 3, 'X') @ Matrix.Rotation(.5, 3, 'Y')).to_quaternion(), Vector((1.15,) * 3))
+        h, t, up = settle(S, x, y, a, .76); M = place(C[k], x, y, h, a, .76, t); o = bpy.data.objects.new('carico', bits[k]); bpy.context.collection.objects.link(o); o.matrix_world = M @ Matrix.LocRotScale(Vector((.02, .56, .16)), (Matrix.Rotation(rng.uniform(0, 6), 3, 'Z') @ Matrix.Rotation(.7, 3, 'X') @ Matrix.Rotation(.5, 3, 'Y')).to_quaternion(), Vector((1.15,) * 3))
     for x, y, a, k in ((560, 416, 158, 1), (610, 690, 75, 2), (206, 462, -60, 5), (470, 905 - 40, 100, 3), (858, 340, 20, 4)): place(A[k], x, y, lz(x, y) + .092 if k == 1 else max(z(x, y), z(x + 12, y), z(x, y + 12)) + (.21 if k == 2 else .11), a, .72, (rng.uniform(-6, 6), rng.uniform(-8, 8)))
     place(Q, 283, 300, z(283, 300) + .22, -72, 1.12, (0, 8))
     for x, y, k in ((690, 345, 0), (745, 340, 1), (730, 300, 2), (755, 318, 3), (560, 566, 1)): o = bpy.data.objects.new('ritaglio', bits[k]); bpy.context.collection.objects.link(o); o.location = P(x, y, z(x, y) + .08); o.rotation_euler = (rng.uniform(-.5, .5), rng.uniform(-.5, .5), rng.uniform(0, 6)); o.scale = (.8,) * 3
     em, gm = egg_mats(); eg = [];
     for k in range(3): g = Geo(); g.ell((0, 0, 0), (.62, 1, .60), seg=28, fn=lambda v, k=k: v * np.stack([1 + .12 * v[:, 1] * (k - 1)] * 3, 1)); eg.append(g.obj(f'uovo{k}', [em], link=False).data)
-    gr = [grub(gm, rng, f'larva{k}', k) for k in range(3)]; heap(S, gr, 302, 702, 82, 38, .195, rng, 1.5); heap(S, eg, 232, 700, 34, 44, .060, rng); heap(S, eg, 352, 350, 36, 50, .058, rng); ft, fv = fungus(S, 742, 640, 84, 58, rng)
+    gr = [grub(gm, rng, f'larva{k}', k) for k in range(3)]; heap(S, gr, 302, 702, 82, 38, .195, rng, 1.5); heap(S, eg, 232, 700, 34, 44, .060, rng); heap(S, eg, 343, 350, 31, 50, .058, rng); ft, fv = fungus(S, 742, 640, 84, 58, rng)
+    class Over:                                                                                 # terreno e fungo insieme
+        def at(s, x, y): d, i = ft.query(np.stack([x, y], 1)); g = S.at(x, y); return np.where(d < .05, np.maximum(fv[i, 2], g), g)
+    for x, y, a, k, sz in late: h, t, up = settle(Over(), x, y, a, sz); place(A[k], x, y, h, a, sz, t)
     for x, y, a, k in ((722, 634, 70, 1), (764, 655, -30, 4), (742, 668, 160, 0), (770, 622, 210, 2)): i = ft.query(P(x, y)[:2], k=60)[1]; place(A[k], x, y, float(np.percentile(fv[i, 2], 85)) + .036, a, .30)      # minime che curano il fungo
     zl.sun((-1, .95, 2.3), 2.9, 5, (1, .93, .82)); zl.area(P(420, 380, 7), P(520, 480, 0), 3.0, 330, (1, .93, .84)); zl.camera(persp=24)
 
