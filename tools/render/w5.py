@@ -568,7 +568,12 @@ def arnia(rng):
     k = Nodi('rovo', color='#a8783c', rough=.5); q = Pezzi(); lung = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]); d = 0
     while d < lung[-1] - .1:
         i = int(np.searchsorted(lung, d)); f = np.linspace(-1.9, 1.9, 9); L = C[i] + .036 * (np.cos(f)[:, None] * N[i] + np.sin(f)[:, None] * S[i]) + T[i] * np.linspace(-.016, .016, 9)[:, None]; a, b = tubo(L,   .0042, 6, su=T[i], piatto=.5); q.add(a + [X, Y, 0], b); d += .115 * rng.uniform(.9, 1.1)
-    q.obj('rovo', k.m); a, b = tubo(np.stack([.028 * np.cos(th[::6]) + X, .028 * np.sin(th[::6]) + Y, .295 + H + 0 * th[::6]], 1), .016, 8); mesh('cima', a, b, k.m)
+    # cima: un anellino di paglia legato col rovo, lo stesso intreccio della corda (generatore a parte: il resto della scena non si sposta)
+    g = np.random.default_rng(515); zc = .295 + H; gi = lambda u, f, e: np.stack([X + (.028 + e * np.cos(f)) * np.cos(u), Y + (.028 + e * np.cos(f)) * np.sin(u), zc + e * np.sin(f)], -1)
+    for f in np.arange(7) * .9 + g.normal(0, .07, 7): a, b = tubo(gi(f + np.linspace(-.05, .05, 15), np.linspace(-.4, 5.9, 15), .0166), .0019, 6); q.add(a, b)
+    q.obj('rovo', k.m); a, b = tubo(gi(th[::6], 0 * th[::6], 0.), .0125, 8); mesh('cima', a, b, bpy.data.materials['anima'])
+    m = 420; u = g.uniform(0, 6.3, (m, 1)) + np.linspace(0, 1, 14) * g.uniform(.7, 2.4, (m, 1)); f = g.uniform(0, 6.3, (m, 1)) + np.linspace(0, 1, 14) * g.uniform(.3, 1.1, (m, 1)); e = .0138 * g.uniform(.88, 1.12, (m, 1)) + np.linspace(-1, 1, 14) ** 8 * g.uniform(0, .005, (m, 1))
+    h = bpy.data.hair_curves.new('steli cima'); h.add_curves([14] * m); h.attributes['position'].data.foreach_set('vector', gi(u, f, e).astype(np.float32).ravel()); h.attributes.new('radius', 'FLOAT', 'POINT').data.foreach_set('value', np.repeat(g.uniform(.0009, .0018, m), 14).astype(np.float32)); h.attributes.new('tinta', 'FLOAT', 'CURVE').data.foreach_set('value', g.random(m).astype(np.float32)); h.materials.append(pg); o = bpy.data.objects.new('steli cima', h); bpy.context.collection.objects.link(o)
     P = np.c_[X + rng.normal(0, .5, 260), Y + rng.normal(0, .5, 260)]; P = P[(np.hypot(*(P - ARNIA).T) < .75)]; D = rng.normal(0, 1, (len(P), 3)) * [1, 1, .12]; peli('pagliuzze', np.c_[P, np.full(len(P), .24)], D, .13, .003, pg, rng)
     # api al lavoro: alcune posate, altre in volo
     M = materiali_ape()
