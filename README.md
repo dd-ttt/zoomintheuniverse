@@ -9,7 +9,7 @@ Ci sono anche dei **bivi** 🔀:
 - dalla 🌍 Terra puoi tuffarti nel 🌊 **Oceano** → 🦠 **Plancton** → e arrivi alla 🟢 Cellula;
 - dalla 🏘️ Città puoi zoomare su una persona sdraiata nel parco: 🧍 **Corpo umano** → 🩸 **Sangue** → e arrivi al 🧬 DNA.
 
-Altri mondi, dietro i segnalini rotondi (toccali e ci voli dentro): 🌕 Luna, 🌋 Vulcano e ❄️ Fiocco di neve sulla Terra, 🪐 Marte nel Sistema solare, ⚫ Buco nero al centro della Galassia, 🐝 Alveare e 🐜 Formicaio nel Giardino, 👁️ Occhio sul Corpo umano.
+Altri mondi nascosti, da scoprire zoomando (oppure dalla barra a sinistra): 🌕 Luna, 🌋 Vulcano e ❄️ Fiocco di neve sulla Terra, 🪐 Marte nel Sistema solare, ⚫ Buco nero al centro della Galassia, 🐝 Alveare e 🐜 Formicaio nel Giardino, 👁️ Occhio sul Corpo umano.
 
 Zoomando indietro torni sempre sulla strada da cui sei arrivato. Il viaggio automatico ▶️ ai bivi sceglie una strada a caso.
 

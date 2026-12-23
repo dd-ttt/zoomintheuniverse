@@ -176,7 +176,8 @@
     renderMarks();
   }
 
-  // ---------- segnalini dei passaggi: un tocco e si vola dentro ----------
+  // ---------- passaggi: nessun segnale sullo schermo, vanno scoperti zoomando ----------
+  // I pulsanti restano solo per chi usa la tastiera o un lettore di schermo: si vedono quando ricevono il fuoco.
   const marks = $('marks'); let markFor = -1, fly = -1;
   const flyTo = k => { setAuto(false); pendingZoom = 0; Sound.tap(); fly = k; };
   function renderMarks() {
@@ -186,14 +187,13 @@
       ps.forEach((p, k) => {
         const b = document.createElement('button'); b.className = 'mark-btn'; b.textContent = SCENES[p.to].emoji;
         b.title = SCENES[p.to].name; b.setAttribute('aria-label', t('goTo', SCENES[p.to].name));
-        b.dataset.mark = k;
-        b.onclick = e => { if (!e.detail) flyTo(k); };                        // da tastiera; mouse e dita passano da tap()
+        b.onclick = () => flyTo(k);
         marks.appendChild(b);
       });
     }
     ps.forEach((p, k) => {
       const b = marks.children[k], s = z * base, o = 1 - smooth(Math.log(0.24 * rOf(p)), Math.log(0.46 * rOf(p)), Math.log(z));
-      b.style.opacity = o; b.style.visibility = o < 0.05 || hideMode ? 'hidden' : 'visible';
+      b.style.setProperty('--o', o); b.style.visibility = o < 0.05 || hideMode ? 'hidden' : 'visible';
       b.style.transform = `translate(${(W / 2 + (p.x - cx) * s).toFixed(1)}px, ${(H / 2 + (p.y - cy) * s).toFixed(1)}px)`;
     });
   }
@@ -339,15 +339,13 @@
     const [a, b] = [...ptrs.values()];
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
   };
-  // i segnalini stanno sopra al mondo ma non lo bloccano: anche da lì si trascina, si pizzica e si zooma
-  const onDown = e => {
+  svg.addEventListener('pointerdown', e => {
     fly = -1;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { svg.setPointerCapture(e.pointerId); } catch { /* niente */ }
     if (ptrs.size === 1) down = { x: e.clientX, y: e.clientY, target: e.target, moved: false };
     else { if (down) down.moved = true; pinch = pinchState(); }
-  };
-  svg.addEventListener('pointerdown', onDown); marks.addEventListener('pointerdown', onDown);
+  });
   svg.addEventListener('pointermove', e => {
     const p = ptrs.get(e.pointerId); if (!p) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -393,8 +391,6 @@
   });
 
   function tap(target, x, y) {
-    const mk = target && target.closest && target.closest('[data-mark]');
-    if (mk) return flyTo(+mk.dataset.mark);
     const it = target && target.closest && target.closest('[data-item]');
     if (it) return collect(it.dataset.item, x, y);
     const sc = target && target.closest && target.closest('[data-secret]');
