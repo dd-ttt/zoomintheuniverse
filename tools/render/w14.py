@@ -485,8 +485,8 @@ def pupilla(b, sc, lato): C = centro_occhio(b, sc, lato); return C + sguardo(C) 
 
 
 def occhi(b, sc, testa):
-    """Bulbi con cornea rifrangente, iride dipinta fibra per fibra, sclera con vene, orlo lacrimale. Ritorna il contorno delle palpebre per le ciglia."""
-    V = sc(b.posa(b.V, b.W)); m_u, m_i, m_t = mat_occhi(); bordi = []
+    """Bulbi con cornea rifrangente, iride dipinta fibra per fibra, sclera con vene, fondo congiuntivale. Ritorna il contorno delle palpebre per le ciglia."""
+    V = sc(b.posa(b.V, b.W)); m_u, m_i, m_f = mat_occhi(); bordi = []
     for lato in ('l', 'r'):
         q = V[b.G[f'helper-{lato}-eye']]; c = (q.min(0) + q.max(0)) / 2; polo = q[:, 2].max() - .0022 - profilo(np.zeros(1))[0]; c = np.array([c[0], c[1], 0]); sg = 1 if lato == 'l' else -1; cz = polo - RB
         # maglia di rivoluzione, fitta al centro
@@ -500,10 +500,8 @@ def occhi(b, sc, testa):
         from scipy.ndimage import label
         la, _ = label(vis); k = la[int((c[1] - Qp.y0) / w * 900) - 12, from_c]; vis = la == k; col = np.where(vis.any(0))[0]; xs = Qp.x0 + (col + .5) * w / 900; su = Qp.y0 + (900 - np.argmax(vis[::-1][:, col], 0)) * w / 900; giu = Qp.y0 + np.argmax(vis[:, col], 0) * w / 900
         su, giu = gaussian_filter1d(su, 9), gaussian_filter1d(giu, 9); print('occhio', lato, 'apertura', (xs[-1] - xs[0]) * 100, 'x', (su - giu).max() * 100, 'centro', c[:2]); bordi.append(dict(sg=sg, c=c, x=xs, su=su, giu=giu, Q=Qp, polo=polo, zb=Qb))
-        # orlo lacrimale: menisco sottile lungo la palpebra inferiore, più pieno negli angoli
-        d = bordi[-1]; L = curva(np.stack([xs, giu], 1)[::12], 160); z = d['zb'](L[:, 0], L[:, 1]); t = np.linspace(0, 1, 160); sp = .0013 * (1 + .9 * np.exp(-((t - (0 if sg > 0 else 1)) / .12) ** 2)) * np.minimum(1, np.sin(np.clip(t, .01, .99) * np.pi) * 6); a = np.arange(10) / 10 * TAU
-        G = np.gradient(L, axis=0); G /= np.linalg.norm(G, axis=1)[:, None]; NN = np.stack([-G[:, 1], G[:, 0]], 1); X = np.concatenate([L[:, None] + NN[:, None] * (np.cos(a)[None, :, None] * 1.15 + .35) * sp[:, None, None], (z[:, None] + np.sin(a) * sp[:, None] * .75 + .0003)[..., None]], -1); mesh('lacrima', X.reshape(-1, 3), griglia(160, 10), m_t)
-        # caruncola: grumo rosa nell'angolo interno
+        # fondo congiuntivale: anello rosa dietro il bulbo, così fra palpebra e bulbo non si vede il prato
+        rf = np.linspace(.6, 2.2, 12) * RB; K = np.stack([rf[:, None] * np.cos(th[::2]), rf[:, None] * np.sin(th[::2]), np.full((12, nt // 2), .15 * RB)], -1).reshape(-1, 3); mesh('fornice', CO + K @ G0.T, griglia(12, nt // 2), m_f)
     return bordi
 
 
@@ -515,7 +513,7 @@ def mat_occhi():
     n.set(n.b.inputs['Normal'], n.bump(n.noise(loc, 14, 3), .06, .002))
     gl = n.n('BsdfGlass', {'Color': '#ffffff', 'Roughness': 0.0, 'IOR': 1.336}).outputs[0]; ve = n.vetro(gl); fac = n.rng(r, .90, 1.10, 0, 1, True); sh = n.n('MixShader', {0: fac, 1: ve, 2: n.b.outputs[0]}).outputs[0]; mu = n.shader(sh)
     i = Nodi('iride', rough=.55); im = bpy.data.images.load(os.path.join(H, 'iris.png'), check_existing=True); ri = i.attr('r'); c = i.img(im, i.uv(), ext='EXTEND'); c = i.n('HueSaturation', {'Color': c, 'Saturation': .82, 'Value': .52}).outputs[0]; c = i.mix(i.rng(ri, .80, 1.0, 0, .85, True), c, '#1c2a36'); c = i.mix(i.rng(ri, .415, .435, 1, 0), c, '#000000'); i.bsdf(Base_Color=c, Roughness=.7); i.set(i.b.inputs['Specular IOR Level'], i.rng(ri, .42, .45, 0, .2)); lum = i.n('RGBToBW', {0: c}).outputs[0]; i.set(i.b.inputs['Normal'], i.bump(lum, .5, .0008))
-    t = Nodi('lacrima', '#ffffff', rough=.0, trans=1.0, ior=1.336); mt = t.shader(t.vetro(t.b.outputs[0])); return mu, i.m, mt
+    return mu, i.m, Nodi('fornice', '#b5695c', rough=.45, sss=.6, sss_radius=(1, .4, .3), sss_scale=.01).m
 
 
 # ================================================================ peli: capelli, sopracciglia, ciglia, barba, peluria
