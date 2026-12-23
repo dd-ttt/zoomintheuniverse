@@ -98,41 +98,59 @@ def with_haze(m, b, z0, z1, top=.97):
 
 
 def mat_atom(z0, z1):
-    m, b = zl.material('atomo', rough=.36, sss=.55, sss_radius=(1, .45, .55), sss_scale=.16, coat=.25); nt = m.node_tree; N, L = nt.nodes, nt.links
+    m, b = zl.material('atomo', rough=.36, sss=.6, sss_radius=(1, .68, .74), sss_scale=.14, coat=.25); nt = m.node_tree; N, L = nt.nodes, nt.links
+    b.subsurface_method = 'BURLEY'        # stesso aspetto della passeggiata casuale su queste sfere, a metà del costo
     oi = N.new('ShaderNodeObjectInfo'); tc = N.new('ShaderNodeTexCoord')
     n = N.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 2.2; n.inputs['Detail'].default_value = 3; L.new(tc.outputs['Object'], n.inputs['Vector'])
     h = N.new('ShaderNodeHueSaturation'); L.new(oi.outputs['Color'], h.inputs['Color'])
-    v = N.new('ShaderNodeMapRange'); v.inputs[1].default_value = .3; v.inputs[2].default_value = .7; v.inputs[3].default_value = .78; v.inputs[4].default_value = 1.18; L.new(n.outputs[0], v.inputs[0]); L.new(v.outputs[0], h.inputs['Value'])
+    v = N.new('ShaderNodeMapRange'); v.inputs[1].default_value = .3; v.inputs[2].default_value = .7; v.inputs[3].default_value = .86; v.inputs[4].default_value = 1.12; L.new(n.outputs[0], v.inputs[0]); L.new(v.outputs[0], h.inputs['Value'])
     L.new(h.outputs[0], b.inputs['Base Color'])
     f = N.new('ShaderNodeTexNoise'); f.inputs['Scale'].default_value = 26; f.inputs['Detail'].default_value = 2; L.new(tc.outputs['Object'], f.inputs['Vector'])
-    bp = N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = .16; bp.inputs['Distance'].default_value = .02; L.new(f.outputs[0], bp.inputs['Height']); L.new(bp.outputs[0], b.inputs['Normal'])
+    bp = N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = .035; bp.inputs['Distance'].default_value = .02; L.new(f.outputs[0], bp.inputs['Height']); L.new(bp.outputs[0], b.inputs['Normal'])
     b.inputs['Coat Roughness'].default_value = .2
     return with_haze(m, b, z0, z1)
 
 
 def mat_phos(z0, z1):
-    """Fosforo: vetro blu notte, quasi nero al centro, con bordo che cattura la luce."""
-    m, b = zl.material('fosforo', '#060a1c', rough=.16, coat=1, emit='#3a62ff', emit_strength=1); nt = m.node_tree; N, L = nt.nodes, nt.links
+    """Fosforo: vetro blu notte lucidato, quasi nero al centro, con bordo che cattura la luce. Sotto la lacca liscia la base è
+    ruvida e senza rilievo: attorno al riflesso resta un alone morbido, non un anello di stagnola."""
+    m, b = zl.material('fosforo', '#060a1c', rough=.40, coat=1, emit='#3a62ff', emit_strength=1); nt = m.node_tree; N, L = nt.nodes, nt.links
     lw = N.new('ShaderNodeLayerWeight'); lw.inputs[0].default_value = .5
     pw = N.new('ShaderNodeMath'); pw.operation = 'POWER'; pw.inputs[1].default_value = 3.2; L.new(lw.outputs['Facing'], pw.inputs[0])
     tc = N.new('ShaderNodeTexCoord'); n = N.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1.6; n.inputs['Detail'].default_value = 7; n.inputs['Distortion'].default_value = 1.1; L.new(tc.outputs['Object'], n.inputs['Vector'])
     nr = N.new('ShaderNodeMapRange'); nr.inputs[1].default_value = .35; nr.inputs[2].default_value = .8; nr.inputs[4].default_value = 1; L.new(n.outputs[0], nr.inputs[0])
     s = N.new('ShaderNodeMath'); s.operation = 'MULTIPLY_ADD'; s.inputs[1].default_value = .55; L.new(pw.outputs[0], s.inputs[0])
-    k = N.new('ShaderNodeMath'); k.operation = 'MULTIPLY'; k.inputs[1].default_value = .035; L.new(nr.outputs[0], k.inputs[0]); L.new(k.outputs[0], s.inputs[2]); L.new(s.outputs[0], b.inputs['Emission Strength'])
-    b.inputs['Coat Roughness'].default_value = .05
-    f = N.new('ShaderNodeTexNoise'); f.inputs['Scale'].default_value = 14; f.inputs['Detail'].default_value = 5; L.new(tc.outputs['Object'], f.inputs['Vector'])
-    bp = N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = .12; bp.inputs['Distance'].default_value = .03; L.new(f.outputs[0], bp.inputs['Height']); L.new(bp.outputs[0], b.inputs['Normal'])
+    k = N.new('ShaderNodeMath'); k.operation = 'MULTIPLY'; k.inputs[1].default_value = .055; L.new(nr.outputs[0], k.inputs[0]); L.new(k.outputs[0], s.inputs[2]); L.new(s.outputs[0], b.inputs['Emission Strength'])
+    # pulviscolo: pochi granelli chiari posati sulla lacca, visibili solo da vicino
+    vo = N.new('ShaderNodeTexVoronoi'); vo.inputs['Scale'].default_value = 13; L.new(tc.outputs['Object'], vo.inputs['Vector'])
+    sc = N.new('ShaderNodeSeparateColor'); L.new(vo.outputs['Color'], sc.inputs[0])
+    sz = N.new('ShaderNodeMapRange'); sz.inputs[1].default_value = .35; sz.inputs[2].default_value = 1; sz.inputs[4].default_value = .06; L.new(sc.outputs[0], sz.inputs[0])
+    gr = N.new('ShaderNodeMath'); gr.operation = 'LESS_THAN'; L.new(vo.outputs['Distance'], gr.inputs[0]); L.new(sz.outputs[0], gr.inputs[1])
+    bc = N.new('ShaderNodeMix'); bc.data_type = 'RGBA'; bc.inputs[6].default_value = lin('#060a1c'); bc.inputs[7].default_value = (.16, .15, .17, 1); L.new(gr.outputs[0], bc.inputs[0]); L.new(bc.outputs[2], b.inputs['Base Color'])
+    b.inputs['Specular IOR Level'].default_value = .22
+    # lacca: ondulazione appena percettibile e velo irregolare, come una biglia vera maneggiata
+    f = N.new('ShaderNodeTexNoise'); f.inputs['Scale'].default_value = 3.2; f.inputs['Detail'].default_value = 1; L.new(tc.outputs['Object'], f.inputs['Vector'])
+    bp = N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 1; bp.inputs['Distance'].default_value = .0025; L.new(f.outputs[0], bp.inputs['Height']); L.new(bp.outputs[0], b.inputs['Coat Normal'])
+    cr = N.new('ShaderNodeMapRange'); cr.inputs[1].default_value = .35; cr.inputs[2].default_value = .75; cr.inputs[3].default_value = .035; cr.inputs[4].default_value = .11; L.new(n.outputs[0], cr.inputs[0]); L.new(cr.outputs[0], b.inputs['Coat Roughness'])
     return with_haze(m, b, z0, z1)
 
 
+def softbox(l):
+    """Diffusore tondo più luminoso al centro: nei riflessi il bordo sfuma, invece di un disco bianco ritagliato."""
+    l.shape = 'DISK'; l.use_nodes = True; nt = l.node_tree; N, L = nt.nodes, nt.links; e = next(n for n in N if n.type == 'EMISSION')
+    tc = N.new('ShaderNodeTexCoord'); d = N.new('ShaderNodeVectorMath'); d.operation = 'DISTANCE'; d.inputs[1].default_value = (.5, .5, 0); L.new(tc.outputs['UV'], d.inputs[0])
+    r = N.new('ShaderNodeMapRange'); r.interpolation_type = 'SMOOTHSTEP'; r.inputs[1].default_value = .12; r.inputs[2].default_value = .5; r.inputs[3].default_value = 2.1; r.inputs[4].default_value = .12
+    L.new(d.outputs['Value'], r.inputs[0]); L.new(r.outputs[0], e.inputs['Strength'])
+
+
 # --------------------------------------------------------------- scena
-CARB = {0: '#e9b98c', 1: '#ecc39c', 'A': '#4f9be0', 'T': '#6fcdcd', 'G': '#9a86ea', 'C': '#6cb2f0'}
+CARB = {0: '#e6bd8c', 1: '#e9c79c', 'A': '#4f9be0', 'T': '#6fcdcd', 'G': '#ac84ea', 'C': '#6cb2f0'}
 OXY = {0: '#cf5a45', 1: '#cf5a45'}
 
 
 def colour(e, c):
     if e == 'P': return '#060a1c'
-    if c in (0, 1): return dict(C=CARB[c], O=OXY[c], H='#f8dcc6')[e]
+    if c in (0, 1): return dict(C=CARB[c], O=OXY[c], H='#efe7da')[e]
     return dict(C=CARB[c], N='#4463d6', O='#d9806f', H='#dfe9ff')[e]
 
 
@@ -196,13 +214,13 @@ def build():
     bpy.ops.mesh.primitive_plane_add(size=80, location=(0, 0, -24)); o = bpy.context.object; m = bpy.data.materials.new('fondo'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
     e, _ = haze(nt); out = nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(e.outputs[0], out.inputs[0]); o.data.materials.append(m)
     # --- luci
-    zl.area((-7, 7, 8), (0, 0, 0), 4, 1850, (1, .93, .84)).data.shape = 'DISK'
-    zl.area((8, -3, -1), (0, 0, 0), 5, 900, (.45, .35, 1))
-    zl.area((-7, -5, -4), (0, 0, -1), 5, 700, (1, .35, .7))
-    cam = zl.camera(D); cam.data.dof.use_dof = True; cam.data.dof.focus_distance = D - 1.0; 
+    softbox(zl.area((-7, 7, 8), (0, 0, 0), 4, 1850, (1, .93, .84)).data)
+    softbox(zl.area((8, -3, -1), (0, 0, 0), 5.6, 959, (.45, .35, 1)).data)                                                      # tondi e sfumati anche questi: nei riflessi non si vede più un quadrato
+    softbox(zl.area((-7, -5, -4), (0, 0, -1), 5.6, 746, (1, .35, .7)).data)
+    cam = zl.camera(D); cam.data.dof.use_dof = True; cam.data.dof.focus_distance = D - 1.15
     # diaframma largo e costante in unità di scena: l'f-stop segue la focale, che cambia con lo zoom
     aim0 = zl._aim
-    def aim(x, y, w): aim0(x, y, w); cam.data.dof.aperture_fstop = cam.data.lens / 420
+    def aim(x, y, w): aim0(x, y, w); cam.data.dof.aperture_fstop = cam.data.lens / 260
     zl._aim = aim
 
 
@@ -210,4 +228,4 @@ def post(a, x, y, w): return zl.bloom(a, w, .10, .7)
 
 
 if __name__ == '__main__':
-    zl.main(8, build, details=[(330, 500, 240)], spp=(28, 72, 56), persp=D, post=post)
+    zl.main(8, build, details=[(330, 500, 240)], spp=(28, 40, 56), persp=D, post=post)

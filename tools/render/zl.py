@@ -17,7 +17,7 @@ Comandi:
     python wN.py medio [base|K]     → come final ma più veloce: intero a 2600 px senza tasselli, primi piani a 1400 px
     python wN.py final base|K       → solo l'intero con i tasselli, oppure solo il primo piano K
 """
-import sys, os, math, fcntl, time, random
+import sys, os, math, fcntl, time, random, hashlib
 import numpy as np
 from PIL import Image
 
@@ -26,6 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.environ.get('ZL_OUT', '/tmp/zl-out')
 TEX = os.environ.get('ZL_TEX', os.path.join(HERE, 'tex'))
 LOCK = os.path.join(OUT, '.render.lock')
+QUARTI = int(os.environ.get('ZL_QUARTI', 3000))      # sopra questa misura (px) il rendering Cycles si divide in 4
 os.makedirs(OUT, exist_ok=True)
 
 
@@ -149,19 +150,42 @@ def _aim(x, y, w):
 
 
 def _render(x, y, w, px, spp):
+    """Le immagini grandi si calcolano in 4 quarti sovrapposti: metà memoria, e se il lavoro si interrompe si riparte dal quarto mancante."""
+    if px <= QUARTI: return _scatto(x, y, w, px, spp)
+    h, m, u = px // 2, 48, w / px; q = h + 2 * m; out = np.zeros((px, px, 3), np.float32)
+    k = hashlib.md5(open(sys.argv[0], 'rb').read() + repr((x, y, w, px, spp)).encode()).hexdigest()[:10]
+    f = [os.path.join(OUT, f'.quarto_{k}_{i}.png') for i in range(4)]
+    t = (np.arange(2 * m) + .5) / (2 * m)                                    # dissolvenza fra i quarti
+    for i in range(4):
+        r, c = divmod(i, 2); y0, x0 = r * h - m, c * h - m
+        a = _scatto(x - w / 2 + (x0 + q / 2) * u, y - w / 2 + (y0 + q / 2) * u, q * u, q, spp, f[i])
+        gy, gx = np.ones(q, np.float32), np.ones(q, np.float32)
+        gy[:2 * m] = 1 if r == 0 else t; gy[-2 * m:] = 1 if r else t[::-1]; gx[:2 * m] = 1 if c == 0 else t; gx[-2 * m:] = 1 if c else t[::-1]
+        ys, xs = slice(max(0, y0), min(px, y0 + q)), slice(max(0, x0), min(px, x0 + q))
+        ay, ax = slice(ys.start - y0, ys.stop - y0), slice(xs.start - x0, xs.stop - x0)
+        out[ys, xs] += a[ay, ax] * (gy[ay, None] * gx[None, ax])[..., None]; del a
+    for p in f: os.remove(p)
+    return out
+
+
+def _scatto(x, y, w, px, spp, tieni=None):
+    """Un solo rendering Cycles. tieni = file in cui conservare il risultato (se c'è già, si rilegge)."""
     import bpy
-    s = bpy.context.scene; _aim(x, y, w)
-    s.render.resolution_x = s.render.resolution_y = px; s.render.resolution_percentage = 100
-    s.cycles.samples = spp; s.render.threads_mode = 'FIXED'; s.render.threads = os.cpu_count()
-    f = os.path.join(OUT, f'.tmp{os.getpid()}.png')
-    s.render.image_settings.file_format = 'PNG'; s.render.image_settings.color_mode = 'RGB'; s.render.image_settings.color_depth = '16'
-    s.render.filepath = f
-    with open(LOCK, 'w') as lk:                       # un solo rendering alla volta: usa tutti i core
-        fcntl.flock(lk, fcntl.LOCK_EX); t = time.time()
-        bpy.ops.render.render(write_still=True)
-        print(f'[zl] render {px}px {spp}spp in {time.time() - t:.0f}s')
+    s = bpy.context.scene; f = tieni or os.path.join(OUT, f'.tmp{os.getpid()}.png')
+    if not (tieni and os.path.exists(f)):
+        _aim(x, y, w); tmp = f[:-4] + '.parziale.png'
+        s.render.resolution_x = s.render.resolution_y = px; s.render.resolution_percentage = 100
+        s.cycles.samples = spp; s.render.threads_mode = 'FIXED'; s.render.threads = os.cpu_count()
+        s.render.image_settings.file_format = 'PNG'; s.render.image_settings.color_mode = 'RGB'; s.render.image_settings.color_depth = '16'
+        s.render.filepath = tmp
+        with open(LOCK, 'w') as lk:                       # un solo rendering alla volta: usa tutti i core
+            fcntl.flock(lk, fcntl.LOCK_EX); t = time.time()
+            bpy.ops.render.render(write_still=True)
+            print(f'[zl] render {px}px {spp}spp in {time.time() - t:.0f}s', flush=True)
+        os.replace(tmp, f)
     img = bpy.data.images.load(f); a = np.empty(px * px * 4, np.float32); img.colorspace_settings.name = 'Non-Color'
-    img.pixels.foreach_get(a); bpy.data.images.remove(img); os.remove(f)
+    img.pixels.foreach_get(a); bpy.data.images.remove(img)
+    if not tieni: os.remove(f)
     return a.reshape(px, px, 4)[::-1, :, :3].copy()
 
 

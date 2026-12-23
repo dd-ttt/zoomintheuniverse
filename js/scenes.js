@@ -21,7 +21,7 @@ const SCENES = [
     name: 'Sistema solare', emoji: '☀️', scale: '~10¹³ m', bg: '#03030c',
     fact: 'Il Sole contiene il 99,8% di tutta la massa del Sistema solare. Ci starebbero dentro 1 milione di Terre!',
     items: [['🛰️', 420, 720, 8, 'Satellite'], ['👽', 236, 806, 6, 'Alieno tra gli asteroidi'], ['🍕', 790, 220, 7, 'Pizza spaziale']],
-    portals: [{ x: 680.2, y: 373.8, to: 3, solid: true }, { x: 300, y: 330, to: 17, solid: true }],
+    portals: [{ x: 706.9, y: 574.9, to: 3, solid: true }, { x: 668.3, y: 701.4, to: 17, solid: true }],
   },
   { // 3
     name: 'Terra', emoji: '🌍', scale: '~10⁷ m', bg: '#02020a',
@@ -93,7 +93,7 @@ const SCENES = [
     name: 'Corpo umano', emoji: '🧍', scale: '~10⁰ m', bg: '#5aa64c',
     fact: 'Il tuo cuore batte circa 100.000 volte al giorno e spinge il sangue in 100.000 km di vasi: due volte e mezza il giro della Terra!',
     items: [['🦋', 240, 400, 11, 'Farfalla sulla mano'], ['🍦', 770, 690, 12, 'Gelato caduto'], ['🐜', 600, 760, 8, 'Formica sul ginocchio']],
-    portals: [{ x: 530, y: 425, to: 15 }, { x: 528, y: 245.5, to: 22, r: 40 }],
+    portals: [{ x: 530, y: 425, to: 15 }, { x: 528, y: 245.5, to: 22, r: 64 }],
   },
   { // 15
     name: 'Sangue', emoji: '🩸', scale: '~10⁻⁵ m', bg: '#8b1e2b',

@@ -1,6 +1,7 @@
 """14 — Corpo umano: un adulto (27 anni) vestito, sdraiato sul prato, fotografato dall'alto.
-Base anatomica MakeHuman (CC0, $ZL_TEX/human): morph + rig in numpy, stoffa simulata, capelli/sopracciglia/ciglia/barba ed erba filo per filo."""
-import bpy, math, os, json, gzip, sys
+Base anatomica MakeHuman (CC0, $ZL_TEX/human): morph + rig in numpy, stoffa simulata (cache abiti_v3.npz, ~3 minuti se manca), capelli/sopracciglia/ciglia/barba ed erba filo per filo.
+L'occhio a destra ha proporzioni vere: per combaciare col mondo 22 il portale (528, 245.5) vuole un rapporto di zoom r = 64."""
+import bpy, math, os, json, gzip
 import numpy as np
 from scipy.ndimage import gaussian_filter, gaussian_filter1d
 from scipy.spatial import cKDTree
@@ -8,8 +9,6 @@ import zl
 from zl import lin
 
 H = os.path.join(zl.TEX, 'human'); TAU = 2 * np.pi
-SOLO = [q for q in os.environ.get('W14', '').split(',') if q]          # per le prove: costruisce solo alcune parti
-def parte(n): return not SOLO or n in SOLO
 # ================================================================ aiuti per i nodi
 class Nodi:
     """Scorciatoie per i materiali: ogni metodo ritorna il socket d'uscita."""
@@ -118,8 +117,6 @@ def fbm(V, seme, f=1.0, ott=4, ruv=.5):
 
 
 def ss(a, b, x): return zl.smooth(a, b, x)
-def smax(a, b, k): h = np.clip(.5 + .5 * (a - b) / k, 0, 1); return b + (a - b) * h + k * h * (1 - h)
-def esa(h): return np.array(lin(h)[:3])
 
 
 def memo(f, *a):
@@ -218,7 +215,7 @@ def mani(b, t=1.0):
     for l, sg, incl in (('.R', -1, 20), ('.L', 1, -14)):
         b.catena(); w = b.dove('wrist' + l); n = np.cross(b.dove('finger2-1' + l) - w, b.dove('finger5-1' + l) - w) * -sg; ax = w - b.dove('lowerarm01' + l); ax /= np.linalg.norm(ax)
         q = asse([0, 1, 0], incl) @ np.array([0, 0, 1.0]); n = n - ax * (n @ ax); q = q - ax * (q @ ax); g = math.degrees(math.atan2(np.cross(n, q) @ ax, n @ q)); g = g if abs(g) < 178 else abs(g) * sg
-        print(l, 'torsione', round(g)); b.torci('lowerarm01' + l, .12 * g * t); b.torci('lowerarm02' + l, .43 * g * t); b.torci('wrist' + l, .45 * g * t)
+        b.torci('lowerarm01' + l, .12 * g * t); b.torci('lowerarm02' + l, .43 * g * t); b.torci('wrist' + l, .45 * g * t)
         nr = np.cross(b.J['finger2-1' + l] - b.J['wrist' + l], b.J['finger5-1' + l] - b.J['wrist' + l]) * -sg          # normale del palmo a riposo
         for k, c in ((2, (16, 22, 14)), (3, (22, 27, 17)), (4, (27, 31, 19)), (5, (30, 32, 20))):
             b.ruota(f'finger{k}-1{l}', asse(nr, {2: -5, 3: 0, 4: 5, 5: 11}[k] * -sg * t))
@@ -236,8 +233,8 @@ class Scena:
     """Trasformazione rigida decimetri → unità Blender: la pupilla sinistra (a destra nella foto) cade esattamente sul portale."""
     def __init__(s, b):
         s.b = b; s.Rz = asse([0, 0, 1], GIRO); s.t = np.zeros(3); V = s(b.posa(b.V[:13380], b.W[:13380])); s.t[2] = .02 - np.percentile(V[b.V[:13380, 1] > 0][:, 2], .5)
-        g = b.G['helper-l-eye']; o = s(b.posa(b.V[g], b.W[g])); q = np.append((o.min(0) + o.max(0))[:2] / 2, o[:, 2].max() - .016)          # centro dell'iride in posa
-        k = (D - q[2]) / D; s.t[:2] = np.array([(PUP[0] - 500) / 100, (500 - PUP[1]) / 100]) * k - q[:2]; s.pupilla = q + [s.t[0], s.t[1], 0]
+        for _ in range(3): q = pupilla(b, s, 'l'); k = (D - q[2]) / D; s.t[:2] += np.array([(PUP[0] - 500) / 100, (500 - PUP[1]) / 100 + .0012]) * k - q[:2]
+        s.pupilla = pupilla(b, s, 'l')
     def __call__(s, V): return V @ s.Rz.T * SC + s.t
 
 
@@ -420,11 +417,11 @@ def mat_pelle(nome='pelle', testa=True):
         C, Q = memo(viso); k = n.n('SeparateXYZ', {0: ri}); q = n.n('CombineXYZ', {0: n.rng(k.outputs[0], QX, QX + QL), 1: n.rng(k.outputs[1], QY, QY + QL)}).outputs[0]; ic = immagine('visoC', np.clip(C.astype(np.float32) * .5, 0, 1)); ic.colorspace_settings.name = 'Non-Color'; ih = immagine('visoH', Q * 1.0 + .5, True)
         fr = n.attr('fronte'); mc = n.img(ic, q, ext='EXTEND'); mc = n.mix(n.math('SUBTRACT', 1.0, fr), mc, (.5, .5, .5, 1)); col = n.mix(1.0, col, mc, 'MULTIPLY'); col = n.n('Mix', {0: 1.0, 6: col, 7: (2, 2, 2, 1)}, data_type='RGBA', blend_type='MULTIPLY', clamp_result=False).outputs[2]
         hv = n.mul(n.math('SUBTRACT', n.n('SeparateColor', {0: n.img(ih, q, ext='EXTEND')}).outputs[0], .5), fr); b1 = n.bump(hv, 1.0, .0036 * 2.1); lab = n.attr('labbra'); ross = n.attr('orecchie'); cu = n.rng(n.n('SeparateXYZ', {0: ri}).outputs[1], .50, .72, 0, 1, True); col = n.mix(n.mul(cu, .75), col, '#8d6a56'); col = n.mix(n.mul(ross, .22), col, n.mix(1.0, col, '#ee9c88', 'MULTIPLY'))
-        b2 = n.bump(micro, .45, .0010, b1); col = n.mix(n.mul(n.attr('bocca'), .85), col, '#3a1210'); col = n.mix(n.mul(n.attr('palpebra'), .55), col, '#c9786a'); rug = n.add(n.rng(n.attr('lucido'), 0, 1, .50, .36), n.mul(n.math('SUBTRACT', no2, .5), .12)); rug = n.n('Mix', {0: n.math('MAXIMUM', lab, n.attr('palpebra')), 2: rug, 3: .30}).outputs[0]
+        b2 = n.bump(micro, .45, .0010, b1); col = n.mix(n.mul(n.attr('bocca'), .85), col, '#3a1210'); col = n.mix(n.mul(n.attr('palpebra'), .36), col, '#c9786a'); rug = n.add(n.rng(n.attr('lucido'), 0, 1, .50, .36), n.mul(n.math('SUBTRACT', no2, .5), .12)); rug = n.n('Mix', {0: n.math('MAXIMUM', lab, n.attr('palpebra')), 2: rug, 3: .30}).outputs[0]
     else:
-        nocche = n.attr('nocche'); col = n.mix(n.mul(nocche, .30), col, n.mix(1.0, col, '#ec9c88', 'MULTIPLY')); b1 = n.bump(lum, .7, .012); pal = n.attr('palmo'); pz = n.n('SeparateXYZ', {0: n.attr('piega', 'Vector')}).outputs; gs = lambda j, c0, l_: n.math('EXPONENT', n.mul(n.math('POWER', n.math('DIVIDE', n.math('SUBTRACT', n.add(pz[j], n.mul(n.math('SUBTRACT', n.noise(ri, 14, 2), .5), .05)), c0), l_), 2.0), -1.0)); sol = n.mul(n.mul(n.add(gs(0, 0, .0060), n.mul(gs(0, .022, .0045), .5), gs(1, 0, .0060), n.mul(gs(1, .022, .0045), .6), n.mul(gs(1, -.019, .004), .45), n.mul(gs(2, 0, .0055), .9), n.mul(gs(2, -.018, .004), .4)), n.rng(n.noise(ri, 9, 2), .3, .6, .5, 1.1)), pal); col = n.mix(n.mul(sol, .40), col, n.mix(1.0, col, '#c98472', 'MULTIPLY'))
+        col = n.mix(.34, col, '#c9977a'); chz = n.noise(ri, 5.5, 6, .72); col = n.mix(n.rng(chz, .42, .68, 0, .34), col, n.mix(1.0, col, '#c98a76', 'MULTIPLY')); col = n.mix(n.rng(chz, .44, .28, 0, .22), col, n.mix(.5, col, '#ead0b4')); vn = n.voro(n.warp(ri, 6, .06), 2.6); col = n.mix(n.mul(n.rng(vn, .030, .018, 0, 1, True), .8), col, '#6d4630'); lt = n.voro(ri, 11); col = n.mix(n.mul(n.rng(lt, .11, .05, 0, 1, True), n.rng(n.noise(ri, 2.4, 2), .48, .62, 0, .42)), col, '#9a6a4c'); nocche = n.attr('nocche'); col = n.mix(n.mul(nocche, .30), col, n.mix(1.0, col, '#ec9c88', 'MULTIPLY')); b1 = n.bump(lum, .7, .012); pal = n.attr('palmo'); pz = n.n('SeparateXYZ', {0: n.attr('piega', 'Vector')}).outputs; gs = lambda j, c0, l_: n.math('EXPONENT', n.mul(n.math('POWER', n.math('DIVIDE', n.math('SUBTRACT', n.add(pz[j], n.mul(n.math('SUBTRACT', n.noise(ri, 14, 2), .5), .05)), c0), l_), 2.0), -1.0)); sol = n.mul(n.mul(n.add(gs(0, 0, .0060), n.mul(gs(0, .022, .0045), .5), gs(1, 0, .0060), n.mul(gs(1, .022, .0045), .6), n.mul(gs(1, -.019, .004), .45), n.mul(gs(2, 0, .0055), .9), n.mul(gs(2, -.018, .004), .4)), n.rng(n.noise(ri, 9, 2), .3, .6, .5, 1.1)), pal); col = n.mix(n.mul(sol, .40), col, n.mix(1.0, col, '#c98472', 'MULTIPLY'))
         lin1 = n.voro(n.warp(n.scala(ri, (1, 1.6, 1)), 9, .05), 13, 'DISTANCE_TO_EDGE'); lin2 = n.voro(n.warp(ri, 30, .02), 46, 'DISTANCE_TO_EDGE'); ruv = n.mul(n.add(n.mul(n.rng(lin1, 0, .035, 0, 1, True), .8), n.mul(n.rng(lin2, 0, .10), .6)), pal); col = n.mix(n.mul(n.mul(n.rng(lin1, .02, 0), pal), .22), col, n.mix(1.0, col, '#d39a86', 'MULTIPLY'))
-        b1 = n.bump(n.math('SUBTRACT', ruv, n.mul(sol, 1.6)), .8, .0022, b1); b2 = n.bump(micro, .7, .0018, b1); rug = n.rng(no2, .3, .7, .44, .56)
+        b1 = n.bump(n.math('SUBTRACT', ruv, n.mul(sol, 1.6)), .8, .0022, b1); b1 = n.bump(n.noise(n.scala(ri, (1, .45, 1)), 3.4, 3, .5), .55, .030, b1); b2 = n.bump(micro, .8, .0021, b1); rug = n.rng(no2, .3, .7, .44, .56)
     n.bsdf(Base_Color=col, Roughness=rug, Normal=b2); n.b.inputs['Specular IOR Level'].default_value = .42; return n.m
 
 
@@ -483,26 +480,28 @@ def centro_occhio(b, sc, lato):
     q = b.V[b.G[f'helper-{lato}-eye']]; q = sc(b.posa(q, b.W[b.G[f'helper-{lato}-eye']])); c = (q.min(0) + q.max(0)) / 2; return np.array([c[0], c[1], q[:, 2].max() - .0022 - profilo(np.zeros(1))[0] - RB])
 
 
+def sguardo(C): return fra([0, 0, 1], np.array([0, 0, D]) - C)          # rotazione che porta l'occhio a guardare l'obiettivo
+def pupilla(b, sc, lato): C = centro_occhio(b, sc, lato); return C + sguardo(C) @ np.array([0, 0, RB - .0125])
+
+
 def occhi(b, sc, testa):
-    """Bulbi con cornea rifrangente, iride dipinta fibra per fibra, sclera con vene, orlo lacrimale. Ritorna il contorno delle palpebre per le ciglia."""
-    V = sc(b.posa(b.V, b.W)); m_u, m_i, m_t = mat_occhi(); bordi = []
+    """Bulbi con cornea rifrangente, iride dipinta fibra per fibra, sclera con vene, fondo congiuntivale. Ritorna il contorno delle palpebre per le ciglia."""
+    V = sc(b.posa(b.V, b.W)); m_u, m_i, m_f = mat_occhi(); bordi = []
     for lato in ('l', 'r'):
         q = V[b.G[f'helper-{lato}-eye']]; c = (q.min(0) + q.max(0)) / 2; polo = q[:, 2].max() - .0022 - profilo(np.zeros(1))[0]; c = np.array([c[0], c[1], 0]); sg = 1 if lato == 'l' else -1; cz = polo - RB
         # maglia di rivoluzione, fitta al centro
         rr = np.concatenate([np.linspace(0, RL * 1.3, 40)[1:], RB * np.sin(np.linspace(math.asin(RL * 1.3 / RB), np.pi / 2 * .98, 26))[1:]]); nt = 96; th = np.arange(nt) / nt * TAU; P = np.stack([rr[:, None] * np.cos(th), rr[:, None] * np.sin(th), np.repeat((polo + profilo(rr))[:, None], nt, 1)], -1).reshape(-1, 3); P[:, :2] += c[:2]
         z0 = polo + profilo(np.zeros(1))[0]; P = np.vstack([P, [c[0], c[1], z0]]); F = griglia(len(rr), nt); ce = len(P) - 1; T = np.stack([np.arange(nt), (np.arange(nt) + 1) % nt, np.full(nt, ce)], 1); R = np.append(np.repeat(rr, nt), 0)
-        loc = np.stack([(P[:, 0] - c[0]) * sg, P[:, 1] - c[1], P[:, 2] - polo], 1); mesh('bulbo', P, [T[:, [0, 1, 2]], F], m_u, {'r': R / RL, 'loc': loc / RB})
+        loc = np.stack([(P[:, 0] - c[0]) * sg, P[:, 1] - c[1], P[:, 2] - polo], 1); CO = np.array([c[0], c[1], cz]); G0 = sguardo(CO); P = CO + (P - CO) @ G0.T; mesh('bulbo', P, [T[:, [0, 1, 2]], F], m_u, {'r': R / RL, 'loc': loc / RB})
         # iride: cono appena concavo, uv sull'immagine quadrata; pupilla = foro nero
-        ri = np.linspace(.0, 1.06, 40) * RL; zi = polo - .0125 + .0022 * (ri / RL - .4); I = np.stack([ri[:, None] * np.cos(th), ri[:, None] * np.sin(th), np.repeat(zi[:, None], nt, 1)], -1).reshape(-1, 3); uv = I[:, :2] / RL * .5 * .985 + .5; I[:, :2] += c[:2]; mesh('iride', I, griglia(40, nt), m_i, {'r': np.repeat(ri / RL, nt)}, uv)
+        ri = np.linspace(.0, 1.06, 40) * RL; zi = polo - .0125 + .0022 * (ri / RL - .4); I = np.stack([ri[:, None] * np.cos(th), ri[:, None] * np.sin(th), np.repeat(zi[:, None], nt, 1)], -1).reshape(-1, 3); uv = I[:, :2] / RL * .5 * .985 + .5; I[:, :2] += c[:2]; I = CO + (I - CO) @ G0.T; mesh('iride', I, griglia(40, nt), m_i, {'r': np.repeat(ri / RL, nt)}, uv)
         # contorno visibile: dove la pelle copre il bulbo
         w = .15; Qp = Quota(testa[0], testa[1], c[0], c[1] - .003, w, 900); Qb = Quota(np.vstack([P]), F, c[0], c[1] - .003, w, 900); vis = Qb.Z > Qp.Z; vis &= Qb.Z > -5; from_c = int(.5 * 900)
         from scipy.ndimage import label
         la, _ = label(vis); k = la[int((c[1] - Qp.y0) / w * 900) - 12, from_c]; vis = la == k; col = np.where(vis.any(0))[0]; xs = Qp.x0 + (col + .5) * w / 900; su = Qp.y0 + (900 - np.argmax(vis[::-1][:, col], 0)) * w / 900; giu = Qp.y0 + np.argmax(vis[:, col], 0) * w / 900
-        su, giu = gaussian_filter1d(su, 9), gaussian_filter1d(giu, 9); print('occhio', lato, 'apertura', (xs[-1] - xs[0]) * 100, 'x', (su - giu).max() * 100, 'centro', c[:2]); bordi.append(dict(sg=sg, c=c, x=xs, su=su, giu=giu, Q=Qp, polo=polo, zb=lambda x, y, c=c, polo=polo: polo + profilo(np.hypot(x - c[0], y - c[1]))))
-        # orlo lacrimale: menisco sottile lungo la palpebra inferiore, più pieno negli angoli
-        d = bordi[-1]; L = curva(np.stack([xs, giu], 1)[::12], 160); z = d['zb'](L[:, 0], L[:, 1]); t = np.linspace(0, 1, 160); sp = .0013 * (1 + .9 * np.exp(-((t - (0 if sg > 0 else 1)) / .12) ** 2)) * np.minimum(1, np.sin(np.clip(t, .01, .99) * np.pi) * 6); a = np.arange(10) / 10 * TAU
-        G = np.gradient(L, axis=0); G /= np.linalg.norm(G, axis=1)[:, None]; NN = np.stack([-G[:, 1], G[:, 0]], 1); X = np.concatenate([L[:, None] + NN[:, None] * (np.cos(a)[None, :, None] * 1.15 + .35) * sp[:, None, None], (z[:, None] + np.sin(a) * sp[:, None] * .75 + .0003)[..., None]], -1); mesh('lacrima', X.reshape(-1, 3), griglia(160, 10), m_t)
-        # caruncola: grumo rosa nell'angolo interno
+        su, giu = gaussian_filter1d(su, 9), gaussian_filter1d(giu, 9); print('occhio', lato, 'apertura', (xs[-1] - xs[0]) * 100, 'x', (su - giu).max() * 100, 'centro', c[:2]); bordi.append(dict(sg=sg, c=c, x=xs, su=su, giu=giu, Q=Qp, polo=polo, zb=Qb))
+        # fondo congiuntivale: anello rosa dietro il bulbo, così fra palpebra e bulbo non si vede il prato
+        rf = np.linspace(.6, 2.2, 12) * RB; K = np.stack([rf[:, None] * np.cos(th[::2]), rf[:, None] * np.sin(th[::2]), np.full((12, nt // 2), .15 * RB)], -1).reshape(-1, 3); mesh('fornice', CO + K @ G0.T, griglia(12, nt // 2), m_f)
     return bordi
 
 
@@ -514,7 +513,7 @@ def mat_occhi():
     n.set(n.b.inputs['Normal'], n.bump(n.noise(loc, 14, 3), .06, .002))
     gl = n.n('BsdfGlass', {'Color': '#ffffff', 'Roughness': 0.0, 'IOR': 1.336}).outputs[0]; ve = n.vetro(gl); fac = n.rng(r, .90, 1.10, 0, 1, True); sh = n.n('MixShader', {0: fac, 1: ve, 2: n.b.outputs[0]}).outputs[0]; mu = n.shader(sh)
     i = Nodi('iride', rough=.55); im = bpy.data.images.load(os.path.join(H, 'iris.png'), check_existing=True); ri = i.attr('r'); c = i.img(im, i.uv(), ext='EXTEND'); c = i.n('HueSaturation', {'Color': c, 'Saturation': .82, 'Value': .52}).outputs[0]; c = i.mix(i.rng(ri, .80, 1.0, 0, .85, True), c, '#1c2a36'); c = i.mix(i.rng(ri, .415, .435, 1, 0), c, '#000000'); i.bsdf(Base_Color=c, Roughness=.7); i.set(i.b.inputs['Specular IOR Level'], i.rng(ri, .42, .45, 0, .2)); lum = i.n('RGBToBW', {0: c}).outputs[0]; i.set(i.b.inputs['Normal'], i.bump(lum, .5, .0008))
-    t = Nodi('lacrima', '#ffffff', rough=.0, trans=1.0, ior=1.336); mt = t.shader(t.vetro(t.b.outputs[0])); return mu, i.m, mt
+    return mu, i.m, Nodi('fornice', '#b5695c', rough=.45, sss=.6, sss_radius=(1, .4, .3), sss_scale=.01).m
 
 
 # ================================================================ peli: capelli, sopracciglia, ciglia, barba, peluria
@@ -564,13 +563,13 @@ class Faccia:
 
 
 def peluria(b, sc, testa, arti, bordi, seme=3):
-    r = np.random.default_rng(seme); fa = Faccia(b, sc, testa); scuro = mat_peli('sopracciglia', .76, .10, .40, var=.10); K = 7; t = np.linspace(0, 1, K)[None, :, None]
+    r = np.random.default_rng(seme); fa = Faccia(b, sc, testa); scuro = mat_peli('sopracciglia', .86, .10, .40, var=.09); K = 7; t = np.linspace(0, 1, K)[None, :, None]
     def pianta(P, N, d, L, alza, piega): d = norma(d - N * (d * N).sum(1)[:, None]); L = L[:, None, None]; return P[:, None] - N[:, None] * .0004 + L * (d[:, None] * t * np.cos(alza)[:, None, None] + N[:, None] * (np.sin(alza)[:, None, None] * t - piega * t ** 2))
     # sopracciglia
     X, RR = [], []
     for sg in (-1, 1):
-        n = 680; c = curva([(.092, .098), (.20, .128), (.31, .146), (.41, .134), (.490, .088)], 200); u = r.beta(1.15, 1.35, n); i = (u * 199).astype(int); v = np.clip(r.normal(0, .56, n), -1.35, 1.35); sp = np.interp(u, (0, .12, .45, .8, 1), (.026, .042, .040, .028, .012)); x = c[i, 0] + r.normal(0, .004, n); y = c[i, 1] + v * sp + (.004 * sg if sg < 0 else 0); P, N = fa(sg * x, y)
-        ang = np.radians(np.interp(u, (0, .15, .45, .8, 1), (82, 48, 22, -8, -28)) - v * np.interp(u, (0, .3, 1), (4, 24, 14)) + r.normal(0, 13, n)); d = fa.ex * (sg * np.cos(ang))[:, None] + fa.ey * np.sin(ang)[:, None]; L = np.interp(u, (0, .3, 1), (.024, .033, .024)) * r.uniform(.45, 1.15, n); X.append(pianta(P, N, d, L, np.radians(r.uniform(12, 30, n)), .22)); RR.append(np.outer(r.uniform(.75, 1.1, n), np.linspace(1, .30, K)) * .00021)
+        n = 880; c = curva([(.090, .112), (.20, .130), (.31, .140), (.41, .131), (.500, .098)], 200); u = r.beta(1.15, 1.35, n); i = (u * 199).astype(int); v = np.clip(r.normal(0, .56, n), -1.35, 1.35); sp = np.interp(u, (0, .12, .45, .8, 1), (.026, .042, .040, .028, .012)); x = c[i, 0] + r.normal(0, .004, n); y = c[i, 1] + v * sp + (.004 * sg if sg < 0 else 0); P, N = fa(sg * x, y)
+        ang = np.radians(np.interp(u, (0, .15, .45, .8, 1), (78, 42, 18, -4, -20)) - v * np.interp(u, (0, .3, 1), (4, 24, 14)) + r.normal(0, 13, n)); d = fa.ex * (sg * np.cos(ang))[:, None] + fa.ey * np.sin(ang)[:, None]; L = np.interp(u, (0, .3, 1), (.024, .033, .024)) * r.uniform(.45, 1.15, n); X.append(pianta(P, N, d, L, np.radians(r.uniform(12, 30, n)), .22)); RR.append(np.outer(r.uniform(.75, 1.1, n), np.linspace(1, .30, K)) * .00023)
     peli('sopracciglia', np.concatenate(X), np.concatenate(RR), scuro)
     # ciglia: partono dal bordo esterno della palpebra, a piccoli gruppi
     X, RR = [], []
@@ -589,17 +588,17 @@ def peluria(b, sc, testa, arti, bordi, seme=3):
     # braccia e gambe
     V, F, A = arti; R = A['riposo'] + occhi_rif(b); N = normali(V, F); ce = R[F].mean(1); nr = normali(R, F)[F].mean(1); K = 6; t = np.linspace(0, 1, K)[None, :, None]; X, RR = [], []
     for l, sg in (('.L', 1), ('.R', -1)):
-        for o1, o2, n, dors in (('lowerarm01', 'wrist', 2600, True), ('lowerleg01', 'foot', 5200, False), ('upperleg02', 'lowerleg01', 1800, False), ('upperarm02', 'lowerarm01', 350, True)):
-            a, c = b.J[o1 + l], b.J[o2 + l]; ax = c - a; u = ((ce - a) @ ax) / (ax @ ax); dist = np.linalg.norm(ce - a - np.clip(u, 0, 1)[:, None] * ax, axis=1); dn = ss(-.05, .15, u) * ss(1.02, .85, u) * (dist < 1.1) * (ce[:, 0] * sg > 0) * ((.12 + .88 * ss(.2, -.5, nr[:, 2])) if dors else 1.0) * np.clip(.7 + .6 * fbm(ce, 9, 5, 2), .1, 2); f, w = semina(V, F, dn, n, r); P, Nn = su(V, F, f, w), norma(su(N, F, f, w)); d = norma(sc(b.dove(o2 + l)[None])[0] - sc(b.dove(o1 + l)[None])[0])[None] + np.cross(Nn, norma(sc(b.dove(o2 + l)[None])[0] - sc(b.dove(o1 + l)[None])[0])) * .35 + r.normal(0, .30, P.shape); L = r.uniform(.022, .058, n) * (.75 if dors else 1.0); X.append(pianta(P, Nn, d, L, np.radians(r.uniform(12, 38, n)), .28)); RR.append(np.outer(r.uniform(.6, 1.1, n), np.linspace(1, .3, K)) * .00017)
-    peli('peli', np.concatenate(X), np.concatenate(RR), mat_peli('peli', .60, .45, .35, var=.15))
+        for o1, o2, n, dors in (('lowerarm01', 'wrist', 2600, True), ('lowerleg01', 'foot', 7600, False), ('upperleg02', 'lowerleg01', 1800, False), ('upperarm02', 'lowerarm01', 350, True)):
+            a, c = b.J[o1 + l], b.J[o2 + l]; ax = c - a; u = ((ce - a) @ ax) / (ax @ ax); dist = np.linalg.norm(ce - a - np.clip(u, 0, 1)[:, None] * ax, axis=1); dn = ss(-.05, .15, u) * ss(1.02, .85, u) * (dist < 1.1) * (ce[:, 0] * sg > 0) * ((.12 + .88 * ss(.2, -.5, nr[:, 2])) if dors else 1.0) * np.clip(.7 + .6 * fbm(ce, 9, 5, 2), .1, 2); f, w = semina(V, F, dn, n, r); P, Nn = su(V, F, f, w), norma(su(N, F, f, w)); d = norma(sc(b.dove(o2 + l)[None])[0] - sc(b.dove(o1 + l)[None])[0])[None] + np.cross(Nn, norma(sc(b.dove(o2 + l)[None])[0] - sc(b.dove(o1 + l)[None])[0])) * .35 + r.normal(0, .30, P.shape); L = r.uniform(.022, .058, n) * (.75 if dors else 1.0); X.append(pianta(P, Nn, d, L, np.radians(r.uniform(12, 38, n)), .28)); RR.append(np.outer(r.uniform(.6, 1.1, n), np.linspace(1, .3, K)) * .00024)
+    peli('peli', np.concatenate(X), np.concatenate(RR), mat_peli('peli', .74, .30, .35, var=.13))
 
 
 # ================================================================ prato: ogni filo ha costola, piega e curvatura proprie
-def fili(base, az, L, w0, alza, piega, giro, sem, ns=6, terra=None):
+def fili(base, az, L, w0, alza, piega, giro, sem, ns=6, terra=None, largo=5):
     """Nastro per ogni filo d'erba. base (n,2|3); az azimut; alza = elevazione iniziale; piega = curvatura verso terra; giro = torsione. Ritorna V, F, uv, seme per vertice."""
     n = len(az); t = np.linspace(0, 1, ns + 1) ** .92; th = alza[:, None] - piega[:, None] * (t[None] ** 1.25); ds = np.diff(np.concatenate([[0], t]))[None] * L[:, None]; r = np.cumsum(np.cos(th) * ds, 1); z = np.cumsum(np.sin(th) * ds, 1); r -= r[:, :1]; z -= z[:, :1]
     c, s = np.cos(az)[:, None], np.sin(az)[:, None]; P = np.stack([base[:, :1] + r * c, base[:, 1:2] + r * s, z + (base[:, 2:3] if base.shape[1] > 2 else 0)], -1); T = np.stack([np.cos(th) * c, np.cos(th) * s, np.sin(th)], -1); S = np.stack([-s + 0 * th, c + 0 * th, 0 * th], -1); Nn = np.cross(S, T); g = (giro[:, None] * t[None])[..., None]; S, Nn = S * np.cos(g) + Nn * np.sin(g), Nn * np.cos(g) - S * np.sin(g)
-    w = w0[:, None] * np.minimum(1, .55 + 1.6 * t[None]) * (1 - t[None] ** 2.6) + 1e-5; cx = np.array([-1, -.33, 0, .33, 1.0]); cz = np.array([.30, .05, -.10, .05, .30]); V = P[:, :, None] + S[:, :, None] * (cx * w[..., None])[..., None] * .5 + Nn[:, :, None] * (cz * w[..., None])[..., None] * .5; m = 5; V = V.reshape(-1, 3)
+    w = w0[:, None] * np.minimum(1, .55 + 1.6 * t[None]) * (1 - t[None] ** 2.6) + 1e-5; cx, cz = (np.array([-1, -.33, 0, .33, 1.0]), np.array([.30, .05, -.10, .05, .30])) if largo == 5 else (np.array([-1, 0, 1.0]), np.array([.28, -.10, .28])); V = P[:, :, None] + S[:, :, None] * (cx * w[..., None])[..., None] * .5 + Nn[:, :, None] * (cz * w[..., None])[..., None] * .5; m = largo; V = V.reshape(-1, 3)
     if terra is not None: V[:, 2] = np.maximum(V[:, 2], terra)
     k = np.arange(n)[:, None, None] * ((ns + 1) * m) + np.arange(ns)[None, :, None] * m + np.arange(m - 1)[None, None]; F = np.stack([k, k + 1, k + m + 1, k + m], -1).reshape(-1, 4); uv = np.stack(np.broadcast_arrays((cx * .5 + .5)[None, None], t[None, :, None]), -1); uv = np.broadcast_to(uv, (n, ns + 1, m, 2)).reshape(-1, 2); return V, F, uv, np.repeat(sem, (ns + 1) * m)
 
@@ -656,7 +655,7 @@ def prato(corpo, seme=21):
     # corona attorno al corpo: fili piegati in fuori dal peso, altri che scavalcano il bordo
     A = (dist > -3) & (dist < 24); yy, xx = np.where(A); nb = int(len(xx) * 1e-4 * 4300); i = r.integers(0, len(xx), nb); B = np.stack([(xx[i] + r.random(nb)) / px * 11 - 5.5, (yy[i] + r.random(nb)) / px * 11 - 5.5], 1); d = q(B[:, 0], B[:, 1], dist); k = r.random(nb) < np.where(d > 12, 1 - (d - 12) / 14, 1); B, d = B[k], d[k]; nb = len(B)
     nx, ny = q(B[:, 0], B[:, 1], gx), q(B[:, 0], B[:, 1], gy); fuo = np.arctan2(ny, nx); vicino = ss(16, 2, d); dentro = r.random(nb) < .36; az = np.where(dentro, fuo + np.pi + r.normal(0, .8, nb), fuo + r.normal(0, .75, nb)); az = np.where(r.random(nb) < vicino, az, r.uniform(0, TAU, nb)); L = np.clip(r.normal(.185, .04, nb), .07, .30) * np.where(d < 1, .7, 1)
-    V, F, uv, se = fili(B, az, L, r.uniform(.0055, .0108, nb), np.where(dentro, r.uniform(1.05, 1.5, nb), r.uniform(.65, 1.4, nb)), r.uniform(.5, 1.8, nb), r.normal(0, 1.1, nb), r.random(nb) * .93, 6, .004); mesh('corona', V, F, m, {'sem': se}, uv); print('erba', n, 'zolle', nb, 'fili di corona'); return dist, q
+    V, F, uv, se = fili(B, az, L, r.uniform(.0055, .0108, nb), np.where(dentro, r.uniform(1.05, 1.5, nb), r.uniform(.65, 1.4, nb)), r.uniform(.5, 1.8, nb), r.normal(0, 1.1, nb), r.random(nb) * .93, 6, .004, 3); mesh('corona', V, F, m, {'sem': se}, uv); return dist, q
 
 
 # ================================================================ margherite e trifogli
@@ -832,7 +831,7 @@ def abiti(b, sc):
     u, cuc = metrica(vp, fp, cp, isp); do, lo = bordi_attr(vp, fp, lambda q: q[1] < 0); Pn = risalta(Pn, fp, .6); fia, tas = np.full(len(vp), 9.0), np.full(len(vp), 9.0)
     for sg, l in ((1, '.L'), (-1, '.R')): a, d = b.J['upperleg01' + l], b.J['lowerleg01' + l]; s = vp[:, 0] * sg > 0; ax = a + (d - a) * np.clip((a[1] - vp[:, 1]) / (a[1] - d[1]), 0, 1)[:, None]; q = vp - ax; an = np.arctan2(q[:, 2], q[:, 0] * sg); fia[s] = (np.hypot(q[:, 0], q[:, 2]) * an)[s]; C = curva([(.85, 1.2), (1.1, .75), (1.42, .25), (1.72, -.12)], 200); t = cKDTree(C).query(np.stack([vp[:, 0] * sg, vp[:, 1]], 1))[0]; tas[s & (vp[:, 2] > .2)] = t[s & (vp[:, 2] > .2)]
     M2, f2, A2, kk = vista(Pn, fp, {'orlo': do, 'orlo_l': lo, 'cucitura': cuc, 'fianco': fia, 'tasca': tas, 'alto': vp[:, 1]}); u = u[kk]; o2 = mesh('pantaloncini', M2, f2, mat_twill(), A2); a = o2.data.attributes.new('tela', 'FLOAT_VECTOR', 'CORNER'); a.data.foreach_set('vector', np.concatenate([u.reshape(-1, 2), np.zeros((len(f2) * 4, 1))], 1).astype(np.float32).ravel()); out.append((Pn, fp))
-    for q, sp in ((o, .0045), (o2, .006)): m = q.modifiers.new('t', 'SOLIDIFY'); m.thickness = sp; m.offset = -1; m = q.modifiers.new('s', 'SUBSURF'); m.levels = m.render_levels = 2
+    for q, sp in ((o, .0045), (o2, .006)): m = q.modifiers.new('t', 'SOLIDIFY'); m.thickness = sp; m.offset = -1; m.use_rim_only = True; m = q.modifiers.new('s', 'SUBSURF'); m.levels = m.render_levels = 2
     # lanugine del cotone: fibre finissime che escono dal tessuto
     n = 26000; g, wq = semina(M, f, (N[f].mean(1)[:, 2] > .05) * 1.0, n, r); P, Nn = su(M, f, g, wq), norma(su(N, f, g, wq)); K = 5; t = np.linspace(0, 1, K)[None, :, None]; d = norma(np.cross(Nn, r.normal(size=Nn.shape))); e = np.cross(Nn, d); L = r.uniform(.003, .010, n)[:, None, None]; an = r.normal(0, 1.6, n)[:, None, None] * t
     X = P[:, None] + L * (d[:, None] * np.cos(an) * t + e[:, None] * np.sin(an) * t + Nn[:, None] * (t * r.uniform(.15, .7, n)[:, None, None])); peli('fibre', X, np.repeat([[.00006, .00006, .00005, .00004, .00003]], n, 0), Nodi('fibre', '#b9d3ea', rough=.7).m); return out
@@ -843,8 +842,8 @@ def luce():
     f = bpy.__file__; bpy.__file__ = os.path.join(os.path.dirname(bpy.utils.system_resource('DATAFILES')), os.pardir, '__init__.py')          # qui bpy.__file__ punta a scripts/modules
     try: zl.world_hdri('forest', .48, (0, 0, 60))
     finally: bpy.__file__ = f
-    zl.sun((-1, 1, 1.05), 4.9, 1.6, (1, .95, .87)); zl.area((-4.2, 6.6, 9.5), (.26, 2.43, .8), 1.3, 210, (1, .98, .95))          # nuvola chiara: riflesso vivo negli occhi
-    s = bpy.context.scene; s.view_settings.look = 'AgX - Medium High Contrast'; s.view_settings.exposure = .1
+    zl.sun((-1, 1, 1.05), 4.9, 1.6, (1, .95, .87)); zl.area((-3.2, 3.1, 10.1), (.27, 2.44, .8), .95, 125, (1, .98, .95))          # nuvola chiara: riflesso vivo negli occhi
+    s = bpy.context.scene; s.view_settings.look = 'AgX - Medium High Contrast'; s.view_settings.exposure = .16
 
 
 def build():
@@ -853,4 +852,4 @@ def build():
     dist, q = prato([testa[:2], arti[:2]] + T); fiori(q, dist)
 
 
-if __name__ == '__main__': zl.main(14, build, details=[(530, 425, 240), (528, 245.5, 130), (528, 245.5, 42)], persp=D, spp=(14, 18, 36))
+if __name__ == '__main__': zl.main(14, build, details=[(530, 425, 240), (528, 245.5, 130), (528, 245.5, 42)], persp=D)

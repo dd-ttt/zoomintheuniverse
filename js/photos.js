@@ -1,6 +1,6 @@
 /* Primi piani ad alta definizione: PHOTOS[mondo][k] = [x, y, larghezza] → img/<mondo>-d<k>.webp */
 const PHOTOS = [
-  [[620, 420, 240]], [[680, 600, 240], [500, 500, 240]], [[680.2, 373.8, 240], [300, 330, 240]],
+  [[620, 420, 240]], [[680, 600, 240], [500, 500, 240]], [[706.9, 574.9, 240], [668.3, 701.4, 240]],
   [[565, 440, 240], [430, 450, 240], [742, 262, 240], [610, 565, 240], [500, 300, 240]],
   [[250, 520, 240], [600, 395, 240]], [[660, 620, 240], [480, 470, 240], [430, 800, 240]],
   [[640, 690, 240]], [[560, 450, 240]], [[330, 500, 240]], [[500, 500, 240]], [[560, 470, 240]], [[507, 470, 240]],
@@ -8,6 +8,6 @@ const PHOTOS = [
   [[560, 440, 240]], [[450, 520, 240]], [[500, 500, 240]], [[500, 500, 240]], [[500, 500, 240]], [[500, 500, 240]], [[500, 500, 240]], [[520, 480, 240]],
 ];
 /* Mondi che hanno anche i 4×4 tasselli ad altissima definizione (img/<mondo>-tRC.webp, creati da `wN.py final`) */
-const HD = new Set([3]);
+const HD = new Set([0, 1, 2, 3, 4, 6, 9, 11, 13, 14, 16, 17, 18, 19, 21]);
 /* Versione delle immagini: da aumentare quando si pubblicano immagini nuove con lo stesso nome */
-const IMG_V = 2;
+const IMG_V = 3;

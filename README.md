@@ -62,9 +62,9 @@ python tools/render/w3.py preview   # prova veloce
 python tools/render/w3.py final     # crea img/3*.webp
 ```
 
-Le texture della Terra vanno messe in `tools/render/tex/`: arrivano dal pacchetto npm `three-globe` (cartelle `example/img` e `example/clouds`).
+Le texture della Terra vanno messe in `tools/render/tex/`: arrivano dal pacchetto npm `three-globe` (cartelle `example/img` e `example/clouds`). Per la massima nitidezza, mettere in `tools/render/tex/terra/` le tre mappe grandi elencate all'inizio di `tools/render/w3.py`; se mancano, si usano quelle piccole.
 
-**Crediti**: superficie e rilievo della Terra da immagini NASA (Visible Earth / Blue Marble), nuvole dal progetto `webgl-earth` di turban; luci ambientali CC0 di Poly Haven, incluse in Blender; anatomia di base e pelle della persona da asset CC0 di MakeHuman. Tutto il resto è generato dagli script di questo progetto.
+**Crediti**: superficie e rilievo della Terra da immagini NASA (Visible Earth / Blue Marble), nuvole dalla mappa `fair_clouds` del progetto `webgl-earth` di turban (versione 8k; dal nome sembra la mappa di Tom Patterson, shadedrelief.com); luci ambientali CC0 di Poly Haven, incluse in Blender; anatomia di base e pelle della persona da asset CC0 di MakeHuman. Tutto il resto è generato dagli script di questo progetto.
 
 Per aggiungere un mondo: aggiungi una scena **in fondo** a `js/scenes.js` (così i link dei segreti già condivisi restano validi) con `portals` e `items`, crea la sua immagine con `tools/render/wN.py`, aggiungi i primi piani in `js/photos.js`, aggiungi un portale verso di lei in un mondo esistente, poi la sua traduzione inglese in `SCENES_EN` dentro `js/i18n.js`.
 
