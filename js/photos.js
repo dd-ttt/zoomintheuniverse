@@ -8,6 +8,6 @@ const PHOTOS = [
   [[560, 440, 240]], [[450, 520, 240]], [[500, 500, 240]], [[500, 500, 240]], [[500, 500, 240]], [[500, 500, 240]], [[500, 500, 240]], [[520, 480, 240]],
 ];
 /* Mondi che hanno anche i 4×4 tasselli ad altissima definizione (img/<mondo>-tRC.webp, creati da `wN.py final`) */
-const HD = new Set([3]);
+const HD = new Set([0, 1, 2, 3, 4, 6, 9, 11, 13, 14, 16, 17, 18, 19, 21]);
 /* Versione delle immagini: da aumentare quando si pubblicano immagini nuove con lo stesso nome */
-const IMG_V = 2;
+const IMG_V = 3;
