@@ -96,7 +96,7 @@ const I18N = (() => {
       huntText: (who, k) => `${who} ha nascosto ${k === 1 ? 'un segreto' : k + ' segreti'} da qualche parte nell'universo infinito. Zooma, esplora e trovalo!`,
       freeToast: 'Usa la rotellina, pizzica con due dita o premi ➕ per zoomare!',
       langChanged: '🇮🇹 Ora in italiano!',
-      branchGeneric: '🔀 Bivio! Qui ci sono più mondi nascosti: cerca i cerchi luminosi e zooma dentro.',
+      branchGeneric: '🔀 Bivio! Qui si nascondono più mondi: zooma in punti diversi per scoprirli. Se ti blocchi, usa la barra a sinistra.',
     },
     en: {
       title: 'Zoom into the Universe',
@@ -188,7 +188,7 @@ const I18N = (() => {
       huntText: (who, k) => `${who} hid ${k === 1 ? 'a secret' : k + ' secrets'} somewhere in the infinite universe. Zoom, explore and find it!`,
       freeToast: 'Use the scroll wheel, pinch with two fingers or press ➕ to zoom!',
       langChanged: '🇬🇧 Now in English!',
-      branchGeneric: '🔀 A fork! More worlds are hidden here: look for the glowing circles and zoom in.',
+      branchGeneric: '🔀 A fork! Several worlds are hidden here: zoom into different spots to find them. Stuck? Use the bar on the left.',
     },
   };
 
