@@ -506,7 +506,7 @@ def moon(vw):
 
 
 def image(x, y, w, px):
-    vw = View(x, y, w, px, 2, pad=.12); sky = stars(x, y, w, px, 16)
+    vw = View(x, y, w, px, 2, pad=.12); sky = stars(x, y, w, px, 16, base=(.00089, .00089, .00195))
     vw.X = vw.Y = None                                              # non servono più: a 5200 px pesano 330 MB
     if vw.ok: sky = vw.compose(*moon(vw), sky)
     return np.clip(tone(sky, 1.06), 0, 1) ** 1.06

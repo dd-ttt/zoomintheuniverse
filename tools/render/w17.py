@@ -284,7 +284,7 @@ def mars(vw):
 
 
 def image(x, y, w, px):
-    sky = stars(x, y, w, px, 17); g = (np.arange(px) + .5) / px - .5; X, Y = np.meshgrid((x + g * w - 500) / RM, (500 - y - g * w) / RM); r = np.hypot(X, Y)
+    sky = stars(x, y, w, px, 17, base=(.00082, .00082, .00181)); g = (np.arange(px) + .5) / px - .5; X, Y = np.meshgrid((x + g * w - 500) / RM, (500 - y - g * w) / RM); r = np.hypot(X, Y)
     day = np.clip((X * L[0] + Y * L[1]) / np.maximum(r, 1e-3) + .12, 0, 1); out = np.exp(-np.maximum(r - 1, 0) / .0065) * .20 + np.exp(-np.maximum(r - 1, 0) / .022) * .022
     sky = sky + (out * day * (r > .96))[..., None] * np.array([.60, .62, .74])
     sky = sky.astype(F); del X, Y, r, day, out; vw = View(x, y, w, px, 2, pad=.12)

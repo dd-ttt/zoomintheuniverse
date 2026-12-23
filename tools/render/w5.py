@@ -95,7 +95,8 @@ def fili(base, az, L, w0, alza, piega, giro, sem, taglio, ns=7, terra=None, larg
 def mat_prato():
     n = Nodi('prato', rough=.42); se, u, v, mo = n.attr('tinta'), n.attr('u'), n.attr('t'), n.attr('mozzo'); oi = n.n('ObjectInfo').outputs['Random']; pos = n.pos(); pi = n.scala(pos, (1, 1, 0)); eta = n.math('FRACT', n.add(se, n.mul(oi, .37))); vivo = n.math('LESS_THAN', se, .915); eta = n.math('MULTIPLY_ADD', n.mul(eta, .90), vivo, n.mul(se, n.math('SUBTRACT', 1, vivo)))
     c = n.ramp(eta, [(0, '#4f8a3b'), (.22, '#69a84c'), (.46, '#87bc5a'), (.68, '#a3cb6a'), (.84, '#bcd37c'), (.90, '#cacd8a'), (.925, '#cab888'), (1, '#e2d2ac')])
-    c = n.mix(n.rng(n.noise(pi, .62, 4, .6), .40, .66, 0, .50), c, n.mix(1.0, c, '#dcd486', 'MULTIPLY')); c = n.mix(n.rng(n.noise(pi, 2.4, 3), .42, .68, 0, .40), c, n.mix(1.0, c, '#8fbb80', 'MULTIPLY'))          # chiazze: più secco, più azotato
+    c = n.mix(n.rng(n.noise(pi, .62, 4, .6), .40, .66, 0, .62), c, n.mix(1.0, c, '#dcd486', 'MULTIPLY')); c = n.mix(n.rng(n.noise(pi, 2.4, 3), .42, .68, 0, .55), c, n.mix(1.0, c, '#86b884', 'MULTIPLY'))          # chiazze: più secco, più azotato
+    c = n.mix(.55, c, n.mix(1.0, c, n.ramp(n.math('FRACT', n.mul(oi, 5.3)), [(0, '#ffe07a'), (.22, '#f4ea9c'), (.40, '#ffffff'), (.66, '#ffffff'), (.84, '#9cc8a4'), (1, '#7fb394')]), 'MULTIPLY'))          # ogni ciuffo ha il suo verde: giallastro, neutro, azzurrato
     c = n.mix(n.rng(v, 0, .30, .72, 0, True), c, '#a4b070'); punta = n.mul(n.rng(v, .80, .99, 0, 1, True), n.rng(n.math('FRACT', n.mul(se, 7.31)), .58, .82, 0, .9)); c = n.mix(punta, c, '#a98f58'); c = n.mix(n.mul(n.rng(v, .93, .985), n.mul(mo, .85)), c, '#d3c79a')      # base pallida, punte secche, taglio sbiancato
     lat = n.math('ABSOLUTE', n.math('SUBTRACT', u, .5)); cost = n.rng(lat, 0, .075, 1, 0, True); ven = n.math('SINE', n.mul(u, 92.0)); c = n.mix(n.mul(cost, .42), c, n.mix(1.0, c, '#fff2b8', 'SOFT_LIGHT')); c = n.mix(n.rng(ven, -1, 1, 0, .16), c, n.mix(1.0, c, '#8fae6a', 'MULTIPLY'))
     mac = n.voro(n.vadd(n.n('CombineXYZ', {0: u, 1: n.mul(v, 9.0)}).outputs[0], n.n('CombineXYZ', {0: n.mul(se, 91.0)}).outputs[0]), 2.2); c = n.mix(n.mul(n.rng(mac, .10, .16, 1, 0, True), n.rng(n.math('FRACT', n.mul(se, 3.7)), .6, .7, 0, .7)), c, '#7d6a3a')      # ruggine
@@ -122,11 +123,14 @@ def prato(r):
     s = .116; g = np.arange(-5.25, 5.25, s); X, Y = np.meshgrid(g, g); X = X + (np.arange(len(g))[:, None] % 2) * s / 2; P = np.stack([X.ravel(), Y.ravel()], 1) + r.normal(0, s * .30, (X.size, 2)); P = P[np.hypot(*P.T) < 5.2]; d = vuoto(P); P, d = P[d > .055], d[d > .055]; n = len(P)
     sp = fbm(P, 41, 1.6, 4) + r.normal(0, .35, n); idx = np.where(sp > .62, 14 + r.integers(0, 7, n), np.where(sp < -.72, 21 + r.integers(0, 7, n), r.integers(0, 14, n))); alt = (.90 + .22 * np.clip(fbm(P, 4, 1.1, 3), -1, 1) + r.normal(0, .08, n)) * np.clip(.55 + 2.4 * d, .62, 1)
     ds = np.hypot(*(P - STAGNO).T); al = ((ds < 1.75) & (d < .16) & (r.random(n) < .45)) | (r.random(n) < .012); idx = np.where(al, 28 + r.integers(0, 5, n), idx); alt = np.where(al, r.uniform(.75, 1.0, n), alt)
+    # radure: qui e là l'erba si dirada e si vedono feltro secco e terra; altrove ciuffi più alti. Generatore a parte: il resto non si sposta
+    q = np.random.default_rng(91); f = fbm(P, 93, 2.7, 3); lib = np.hypot(*(P - FORMICAIO).T) > .80; ra = lib & ~al & (f > .74) & (q.random(n) < .85); idx = np.where(ra, 33 + q.integers(0, 3, n), idx); alt = np.where(ra, q.uniform(.6, 1.0, n), alt); alt = np.where(ra | al, alt, alt * np.exp(q.normal(0, .13, n)) * (1 + .22 * np.clip(fbm(P, 95, 2.2, 2), -1, 1)))
+    modelli += [zolla(q, m, 20, .10, (.05, .16), (.0045, .0095), (.6, 1.4), (.5, 1.9), 40, .3, .5) for _ in range(3)]
     sparpaglia('Erba', np.c_[P, np.zeros(n)], np.c_[r.normal(0, .11, (n, 2)), r.uniform(0, 2 * np.pi, n)], np.clip(alt, .5, 1.3), idx, modelli)
     # bordi di pietre, ceppo, stagno e formicaio: fili sparsi che si piegano sopra il bordo o se ne allontanano
     B_ = r.uniform(-5.2, 5.2, (330000, 2)); d = vuoto(B_); k = (d > .004) & (d < .15) & (r.random(len(d)) < 1.15 - d * 6); B_, d = B_[k], d[k]; nb = len(B_); e = .01; gx, gy = (vuoto(B_ + [e, 0]) - d) / e, (vuoto(B_ + [0, e]) - d) / e; fuo = np.arctan2(gy, gx); dentro = r.random(nb) < .42; az = np.where(dentro, fuo + np.pi + r.normal(0, .8, nb), fuo + r.normal(0, .9, nb)); L = np.clip(r.normal(.165, .045, nb), .06, .30) * np.where(dentro, .85, 1)
     V, F, A = fili(B_, az, L, r.uniform(.0050, .0105, nb), r.uniform(.85, 1.5, nb), r.uniform(.5, 1.8, nb), r.normal(0, 1.1, nb), np.where(r.random(nb) < .07, r.uniform(.93, 1, nb), r.random(nb) * .9), (r.random(nb) < .25) * 1., 7, .003, 5, r.normal(0, .4, nb)); mesh('bordi', V, F, m, A); print('[zl] zolle', n, 'fili di bordo', nb)
-    trifoglio(r); rosette(r); detriti(r)
+    tri = trifoglio(r); trifogli_sparsi(tri); rosette(r); detriti(r); spighette(np.random.default_rng(92))
 
 
 def lamina(L, W, forma, alza, piega, conca, ns=9, nt=5, solchi=0., tacche=0., rollio=None):
@@ -150,7 +154,27 @@ def trifoglio(r):
             c0 = np.array([*r.normal(0, .085, 2), r.uniform(.10, .19)]); R = r.uniform(.034, .058); az = r.uniform(0, 6.28) + np.arange(3) * 2.0944 + r.normal(0, .06, 3); V, F, a, t = lamina(R * r.uniform(.95, 1.05, 3), R * r.uniform(.86, 1.0, 3), lambda s: np.clip(np.sin(np.pi * np.clip(s, 0, 1) ** .85 * .80 + .02) ** .75, .03, 1), r.uniform(-.05, .35, 3), r.uniform(-.1, .45, 3), r.uniform(.05, .22, 3), 9, 5)
             tt = np.linspace(-1, 1, 11); ss = np.linspace(0, 1, 9); V[..., 0] -= (R * .15 * np.exp(-(tt / .30) ** 2) + R * .10 * np.abs(tt) ** 3)[None, None] * (ss[None, :, None] ** 5); V = gira(V, az).reshape(-1, 3); V[:, 2] += V[:, :2] @ r.normal(0, .22, 2); q.add(V + c0, F, u=a, t=t, tinta=r.random()); V, F = tubo(curva([(c0[0] * .6, c0[1] * .6, 0), (*(c0[:2] * .85), c0[2] * .6), tuple(c0)], 7), .0028, 5); s.add(V, F)
         a, b = q.obj('tri', n.m), s.obj('gambi', ms); tri.append(unisci([a, b]))
-    P = r.uniform(-5, 5, (9000, 2)); ok = (r.random(9000) < np.clip((fbm(P, 8, 1.7, 3) - .55) * 1.3, 0, .75) * np.clip(4.6 - np.hypot(*P.T), .15, 1)) & (distanza(P) > .05) & (np.hypot(*(P - FORMICAIO).T) > .62); P = P[ok]; n = len(P); sparpaglia('Trifogli', np.c_[P, r.uniform(-.01, .05, n)], np.c_[r.normal(0, .12, (n, 2)), r.uniform(0, 6, n)], r.uniform(.7, 1.05, n), r.integers(0, 6, n), tri); print('[zl] trifogli', n)
+    P = r.uniform(-5, 5, (9000, 2)); ok = (r.random(9000) < np.clip((fbm(P, 8, 1.7, 3) - .55) * 1.3, 0, .75) * np.clip(4.6 - np.hypot(*P.T), .15, 1)) & (distanza(P) > .05) & (np.hypot(*(P - FORMICAIO).T) > .62); P = P[ok]; n = len(P); sparpaglia('Trifogli', np.c_[P, r.uniform(-.01, .05, n)], np.c_[r.normal(0, .12, (n, 2)), r.uniform(0, 6, n)], r.uniform(.7, 1.05, n), r.integers(0, 6, n), tri); print('[zl] trifogli', n); return tri
+
+
+def trifogli_sparsi(tri):
+    """Qualche pianta di trifoglio isolata in mezzo all'erba, fuori dalle macchie fitte."""
+    r = np.random.default_rng(94); P = r.uniform(-4.9, 4.9, (420, 2)); P = P[(fbm(P, 97, 2.1, 3) > .25) & (distanza(P) > .06) & (np.hypot(*(P - FORMICAIO).T) > .80)]; n = len(P); sparpaglia('Trifogli2', np.c_[P, r.uniform(-.02, .03, n)], np.c_[r.normal(0, .12, (n, 2)), r.uniform(0, 6, n)], r.uniform(.55, .95, n), r.integers(0, 6, n), [bpy.data.objects.new('tri2', o.data) for o in tri]); print('[zl] trifogli sparsi', n)
+
+
+def spighette(r):
+    """Pannocchie di erba fienarola in fiore: rametti sottili e spighette, dal verde al viola alla paglia."""
+    k = Nodi('spighette', rough=.6); t = k.attr('t'); c = k.ramp(k.math('FRACT', k.add(k.mul(k.attr('tinta'), .35), k.mul(k.n('ObjectInfo').outputs['Random'], .64))), [(0, '#7f9a50'), (.4, '#9aa866'), (.65, '#8c8060'), (1, '#c4b27c')]); c = k.mix(k.rng(t, .6, 1, 0, .35), c, '#d8cd9c'); k.bsdf(Base_Color=c); tr = k.n('BsdfTranslucent', {'Color': c}).outputs[0]; k.shader(k.n('MixShader', {0: .3, 1: k.b.outputs[0], 2: tr}).outputs[0]); mo = []
+    for _ in range(6):
+        q = Pezzi(); H = r.uniform(.34, .46); g = curva([(0, 0, 0), (.05, .01, H * .5), (.16 + .06 * r.random(), .03 * r.normal(), H * .86), (.31 + .08 * r.random(), .05 * r.normal(), H * .92)], 40); V, F = tubo(g[::2], np.linspace(.0042, .0016, 20), 5); q.add(V, F, t=0., tinta=.2)
+        for j, h in enumerate(np.linspace(.50, 1, 13)):
+            p = g[int(h * 39)]; T = g[min(int(h * 39) + 1, 39)] - g[min(int(h * 39), 38)]; T /= np.linalg.norm(T); N = np.cross(T, [0, 0, 1.]); N /= np.linalg.norm(N)
+            for l in (-1, 1):
+                L = (.105 * (1 - .80 * (h - .5) / .5) + .012) * r.uniform(.7, 1.2); d = T * r.uniform(.45, .9) + l * N * r.uniform(.5, .9) + [0, 0, r.normal(0, .25)]; d /= np.linalg.norm(d); e = p + d * L + [0, 0, -.12 * L]; V, F = tubo(np.stack([p, (p + e) / 2 + [0, 0, .006], e]), .0011, 4); q.add(V, F, t=0., tinta=.4)
+                for f in np.linspace(.42, 1.05, 2 + int(L / .015)):
+                    a = d + r.normal(0, .35, 3); a /= np.linalg.norm(a); b = np.cross(a, [0, 0, 1.]); b /= np.linalg.norm(b) + 1e-9; V, F = ellissoide((0, 0, 0), (.0095 * r.uniform(.8, 1.25), .0025, .0021), 6, 6); x = V[:, 0] / .0095; q.add(p + (e - p) * f + a * .006 + np.outer(V[:, 0], a) + np.outer(V[:, 1], b) + np.outer(V[:, 2], np.cross(a, b)), F, t=np.clip(x * .5 + .5, 0, 1), tinta=r.random())
+        mo.append(sorgente(q.obj('pannocchia', k.m)))
+    P = r.uniform(-4.9, 4.9, (1100, 2)); ok = (r.random(1100) < np.clip(.10 + .5 * (fbm(P, 96, 1.2, 3) - .1), .03, .55)) & (distanza(P) > .08) & (np.hypot(*(P - FORMICAIO).T) > 1.0) & (np.hypot(*(P - CESPO).T) > .5); P = P[ok]; n = len(P); sparpaglia('Pannocchie', np.c_[P, np.zeros(n)], np.c_[r.normal(0, .15, (n, 2)), r.uniform(0, 6.3, n)], r.uniform(.65, 1.1, n), r.integers(0, 6, n), mo); print('[zl] pannocchie', n)
 
 
 def rosette(r):
@@ -330,20 +354,25 @@ class Lamina:
         r = np.random.default_rng(66); s.nu, s.nv = (3200, 2300) if {'final', 'medio'} & set(sys.argv) else (1900, 1370)
         u, v = np.meshgrid(np.linspace(0, 1, 240), np.linspace(-1, 1, 200), indexing='ij'); x, y, _ = s.piano(u, v, s.L, s.W, s.CUORE, s.SEME); y1 = y + .05 * s.L * np.sin(u * 2.4 + s.SEME) * u; ca, sa = math.cos(ang), math.sin(ang)
         Q = np.stack([base[0] + ca * x - sa * y1, base[1] + sa * x + ca * y1], -1) * (22 / (22 - quota(u, v)))[..., None]; albero = cKDTree(Q.reshape(-1, 2)); xy = np.stack([x, y], -1).reshape(-1, 2)
-        def giu(p):                                            # vista → piano della foglia (media pesata dei vicini)
-            d, i = albero.query(p, k=4); w = 1 / (d + 1e-6); return (xy[i] * w[..., None]).sum(1) / w.sum(1)[:, None]
+        (Qu, Qv), (xu, xv) = ([np.gradient(A, axis=k).reshape(-1, 2) for k in (0, 1)] for A in (Q, np.stack([x, y], -1)))
+        def giu(p):                                            # vista → piano della foglia: punto più vicino della griglia + correzione lineare
+            d, i = albero.query(p); e = p - Q.reshape(-1, 2)[i]; a, b = Qu[i], Qv[i]; D = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]; D = np.where(np.abs(D) < 1e-7, 1e9, D)
+            return xy[i] + xu[i] * np.clip((e[:, 0] * b[:, 1] - e[:, 1] * b[:, 0]) / D, -1, 1)[:, None] + xv[i] * np.clip((a[:, 0] * e[:, 1] - a[:, 1] * e[:, 0]) / D, -1, 1)[:, None]
         # la nervatura secondaria S* è la costola del mondo 6; le sue figlie le secondarie del mondo 6
         sei = lambda q: PORT_V + np.asarray(q)[:, :2] / 10; m6 = np.array([((x - 500) / 100, (500 - y) / 100) for x, y in M6]); fig = [], []
         try:                                                   # le stesse vene del mondo 6: ingrandendo, le due foglie combaciano
             import w6
-            m, a, b = w6.pinnate(m6, 1.12, 56, 24, 15, np.random.default_rng(66)); q = m[0][0]; vic = lambda q, R: np.hypot(*(q - PORT_V).T).min() < R; fig = [[giu(c) for c in (sei(polilinea(c, n)[0]) for c, _ in g) if vic(c, R)] for g, R, n in ((a, .55, 380), (b, .70, 16))]
+            m, a, b = w6.pinnate(m6, 1.12, 56, 24, 15, np.random.default_rng(66)); q = m[0][0]; vic = lambda q, R: np.hypot(*(q - PORT_V).T).min() < R; fig = [[c for c in (sei(polilinea(c, n)[0]) for c, _ in g) if vic(c, R)] for g, R, n in ((a, 1.4, 380), (b, .75, 16))]; fig = [np.split(giu(np.vstack(g)), len(g)) for g in fig]
         except Exception as e: print('[zl] vene del mondo 6 non trovate:', e); q = curva(m6, 400)
         q = sei(q); S = giu(q[np.hypot(*(q - PORT_V).T) < .62]); S = S[np.argsort(-S[:, 1])]; s.xp, s.yp = giu(PORT_V[None])[0]; s.crea(S, fig, r)
 
     def crea(s, S, fig, r):
+        """Gerarchia vera: secondarie → terziarie a ponte da una secondaria all'altra (ordinate, quindi non si incrociano mai) → maglie poligonali chiuse."""
         from scipy.spatial import cKDTree
+        from scipy.interpolate import PchipInterpolator
+        from scipy.ndimage import gaussian_filter1d
         L = s.L; x0 = float(np.interp(0, -S[:, 1], S[:, 0])); bordo = lambda x, l: l * np.interp(x, BX, BY); uu = np.linspace(0, 1, 300); BX, BY, _ = s.piano(uu, 1 + 0 * uu, L, s.W, s.CUORE, s.SEME); BX = np.maximum.accumulate(BX); mid = np.stack([np.linspace(-.02, L * .999, 200), 0 * np.linspace(0, 1, 200)], 1); m = [(mid, (.10 + 1.15 * np.linspace(1, 0, 200) ** .85) * .046)]
-        sec, ter = [], []
+        sec, ter, rag, q3 = [], [], np.linspace(0, 1, 40), np.random.default_rng(77)
         def secondaria(x, l, P=None):
             """Parte quasi perpendicolare alla costola, si piega verso la punta vicino al margine e si chiude ad arco sulla vicina."""
             p = np.array([x, 0.]) if P is None else P[-1].copy(); out = [p.copy()] if P is None else list(P); h = .012; w = r.uniform(0, 6.3); giro = 0; f0 = 93 - 30 * zl.smooth(.45, 1.0, x / L) + r.normal(0, 2)
@@ -352,63 +381,104 @@ class Lamina:
                 giro += q > .80
                 if q > .955 or p[0] > L * .97 or giro > 42: break
             return np.array(out)
-        xs = {-1: [x0 - 1.29, x0 - .97, x0 - .53, None, x0 + .51, x0 + .91, x0 + 1.19], 1: [x0 - 1.33, x0 - 1.10, x0 - .74, x0 - .27, x0 + .23, x0 + .67, x0 + 1.03, x0 + 1.27]}
+        fitta = lambda q: polilinea(q, max(8, int(np.hypot(*np.diff(q, axis=0).T).sum() / .004)))
+        vers = lambda v: v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-9)
+        def bez(p, a, b, q, n=40): t = np.linspace(0, 1, n)[:, None]; return p * (1 - t) ** 3 + 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + q * t ** 3
+        def ponti(A, B, nodi, passo=.098):
+            """Terziarie fra due bordi. nodi = corrispondenza crescente (tratto di A, tratto di B); ogni ponte sta sempre fra i due vicini."""
+            (A, a_), (B, b_) = fitta(A), fitta(B); f = PchipInterpolator(*np.array(nodi, float).T); t = np.linspace(0, a_[-1], 900); g = np.clip(f(t), 0, b_[-1]); c = (t + g) / 2; pos = []; k = passo * q3.uniform(.45, .7)
+            while k < c[-1] - .035: pos.append(k); k += passo * q3.uniform(.80, 1.22)
+            pt = lambda Q, q_, z: np.stack([np.interp(z, q_, Q[:, 0]), np.interp(z, q_, Q[:, 1])], -1)
+            pos = np.array(pos); ta = np.interp(pos, c, t); tb = np.interp(ta, t, g); ok = []
+            for i in range(len(pos)):                          # niente ventagli: due ponti non toccano la stessa vena troppo vicini
+                if not ok or min(ta[i] - ta[ok[-1]], tb[i] - tb[ok[-1]]) > passo * .46: ok.append(i)
+            pos, ta, tb = pos[ok], ta[ok], tb[ok]; P, Q = pt(A, a_, ta), pt(B, b_, tb)
+            def nor(X, x_, z, verso): T = np.stack([gaussian_filter1d(np.gradient(X[:, i]), 16, mode='nearest') for i in (0, 1)], 1); T = vers(pt(T, x_, z)); N = np.stack([-T[:, 1], T[:, 0]], 1); return N * np.sign((N * verso).sum(1, keepdims=True) + 1e-9)
+            D = Q - P; lu = np.linalg.norm(D, axis=1, keepdims=True); na, nb = nor(A, a_, ta, D), nor(B, b_, tb, -D); fa, fb = q3.uniform(0, 6.3, 2); C = []
+            for i in range(len(pos)):
+                d = D[i] / lu[i]; z = bez(P[i], P[i] + lu[i] * .34 * vers(.40 * na[i] + .60 * d), Q[i] + lu[i] * .34 * vers(.40 * nb[i] - .60 * d), Q[i]); n = np.array([-d[1], d[0]]); on = lu[i] * (.035 * math.sin(pos[i] * 6 + fa) * np.sin(np.pi * rag) + .020 * np.sin(2 * np.pi * rag + pos[i] * 5 + fb)) + min(.008, .05 * lu[i, 0]) * np.sin(rag * q3.uniform(7, 13) + q3.uniform(0, 6.3)) * np.sin(np.pi * rag); C.append(z + n * on[:, None])
+            varco = np.zeros(len(C) + 1, bool); rotto = varco.copy(); spess = lambda n, a=1., b=1.: .0023 * np.interp(np.linspace(0, 1, n), [0, .5, 1], [a, .62 * (a + b) / 2, b])
+            for i, z in enumerate(C):                          # qualcuna si spezza e i due rami si appoggiano alle vicine; altre mandano un ramo che si unisce alla vicina
+                u = q3.random()
+                if 0 < i < len(C) - 1 and not rotto[i] and lu[i] > .17 and not rotto[i - 1] and not varco[i - 1] and u < .26:
+                    rotto[i] = varco[i - 1] = varco[i] = True; su = 1 if q3.random() < .5 else -1
+                    for w, v, e in ((z, C[i + su], int(q3.integers(20, 26))), (z[::-1], C[i - su][::-1], int(q3.integers(20, 26)))):
+                        j = e - 9; q = v[e + 3]; ter.append((np.vstack([w[:j], bez(w[j], w[j] + (w[j] - w[j - 1]) * 4, q - (v[e + 3] - v[e - 1]) * .9 - (q - w[j]) * .12, q, 16)]), spess(j + 16, 1, .5)))
+                    continue
+                ter.append((z, spess(40)))
+                if i + 1 < len(C) and lu[i] > .15 and u > .62 and not (varco[i] or varco[i - 1]):
+                    varco[i] = rotto[i + 1] = True; a, b = (z, C[i + 1]) if q3.random() < .5 else (C[i + 1], z); j = int(q3.integers(10, 18)); e = min(37, j + int(q3.integers(7, 13))); q = b[e]; ter.append((bez(a[j], a[j] + (a[j + 1] - a[j]) * 4, q - (b[e] - b[e - 1]) * 3, q, 18), .0016 * np.linspace(1, .8, 18)))
+        def chiusura(A, B):
+            """Arco vicino al margine: la punta di A raggiunge B. Ritorna la curva e il punto di B (lunghezza d'arco)."""
+            (B, b_), e = fitta(B), A[-1]; j = int(np.argmin(np.hypot(*(B - e).T))); q = B[j]; d = np.hypot(*(q - e)); T = vers(A[-1] - A[-4]); w = vers(B[min(j + 2, len(B) - 1)] - B[max(j - 2, 0)]); n = np.array([-w[1], w[0]]); n = n * np.sign(n @ (e - q)); z = bez(e, e + T * d * .40, q + n * d * .35, q, 30); lim = np.abs(bordo(z[:, 0], 1)) * .965; z[:, 1] = np.sign(z[:, 1]) * np.minimum(np.abs(z[:, 1]), lim); return z, b_[j]
+        def dentro(p, G):
+            a, b = G, np.roll(G, -1, 0); x, y = p[:, :1], p[:, 1:]; q = (a[:, 1] > y) != (b[:, 1] > y); return ((q & (x < (b[:, 0] - a[:, 0]) * (y - a[:, 1]) / (b[:, 1] - a[:, 1] + 1e-12) + a[:, 0])).sum(1) % 2) == 1
+        xs = {-1: [x0 - 1.29, x0 - .97, x0 - .53, None, x0 + .51, x0 + .91, x0 + 1.19], 1: [x0 - 1.33, x0 - 1.10, x0 - .74, x0 - .27, x0 + .23, x0 + .67, x0 + 1.03, x0 + 1.27]}; pioli = []; lung = lambda q: np.hypot(*np.diff(q, axis=0).T).sum()
         for l in (-1, 1):
-            g = [secondaria(x, l) if x is not None else secondaria(x0, l, np.vstack([[x0, 0], S[(S[:, 1] < -.01) & (S[:, 1] > -.66)]])) for x in xs[l]]; sec += [(q, .0062 * np.linspace(1.15, .30, len(q)) ** .8 * np.clip((len(q) - np.arange(len(q))) / 16, .12, 1)) for q in g]
-            # terziarie: da ogni secondaria verso le due vicine, con lo stesso passo e la stessa pendenza del mondo 6
-            for k, q in enumerate(g):
-                stella = l < 0 and k == 3; q_, t_ = polilinea(q, 500); T = np.gradient(q_, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True)
-                for lato in (-1, 1):
-                    vic = g[k + lato] if 0 <= k + lato < len(g) else None
-                    if l < 0 and vic is not None and k + lato == 3: continue             # lì arrivano già le figlie di S*
-                    alb = cKDTree(polilinea(vic, 400)[0]) if vic is not None else None; mio = cKDTree(q_); t = r.uniform(.03, .10)
-                    if stella and fig[0]:                                                # figlie di S*: identiche a quelle del mondo 6
-                        for c in fig[0]:
-                            if (c[len(c) // 3, 0] > np.interp(-c[len(c) // 3, 1], -S[:, 1], S[:, 0])) != (lato > 0): continue
-                            ko = (c[:, 1] > -.012) | (np.abs(c[:, 1]) > np.abs(bordo(c[:, 0], 1)) * .985); d = alb.query(c)[0]; ko |= d < .006; ko[:4] = False; j = int(np.argmax(ko)) if ko.any() else len(c); (ter.append((c[:j], .0026 * np.linspace(1, .42, j) ** .8)) if j > 5 else None)
-                        continue
-                    while t < t_[-1] - .02:
-                        i = int(np.searchsorted(t_, t)); p = q_[i].copy(); tg = T[i]; a0 = math.atan2(tg[1], tg[0]); se = -l * lato; c = [p.copy()]; w = r.uniform(0, 6.3); n = 130
-                        for j in range(n):
-                            f = j * .0088 / 1.5; an = a0 + se * math.radians(56 - 32 * f ** 1.1 + 2.5 * math.sin(f * 11 + w) + 4 * math.sin(f * 26 + w * 2)); p = p + .0088 * np.array([math.cos(an), math.sin(an)]); c.append(p.copy())
-                            if p[1] * l < .012 or abs(p[1]) > abs(bordo(p[0], 1)) * .985 or p[0] > L * .985 or p[0] < BX[0]: break
-                            if alb is not None and j > 6:
-                                dv = alb.query(p)[0]
-                                if dv < .010 or (not stella and dv < mio.query(p)[0] * r.uniform(.75, 1.05)): break
-                        if len(c) > 5: ter.append((np.array(c), .0026 * np.linspace(1, .42, len(c)) ** .8))
-                        t += .112 * r.uniform(.82, 1.18)
-        # quaternarie: pioli tra le terziarie (rami corti, a volte biforcati)
-        P3 = [polilinea(c, max(6, int(len(c) * 1.2)))[0] for c, _ in ter]; ix = np.concatenate([np.full(len(p), i) for i, p in enumerate(P3)]); pp = np.vstack(P3); tutte = np.vstack([pp] + [polilinea(q, 300)[0] for q, _ in sec] + [mid]); iy = np.r_[ix, np.full(len(tutte) - len(ix), -1)]; al = cKDTree(tutte); so = cKDTree(S); qua = [(c, .0013) for c in fig[1] if so.query(c)[0].max() < .20 + .14 * (r.random() < .30) and np.hypot(*(c[0] - c[-1])) < .10]
-        for i, c in enumerate(P3):
-            lon = so.query(c)[0] if fig[1] else np.full(len(c), 9.)
-            T = np.gradient(c, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True) + 1e-9
-            for l in (r.choice([-1, 1]),):
-                j = r.integers(1, 6)
-                while j < len(c) - 1:
-                    if lon[j] < .36 and abs(c[j, 1] + .49) < .52: j += 3; continue
-                    a = math.atan2(T[j, 1], T[j, 0]) + l * r.normal(1.35, .20); p = c[j].copy(); o = [p.copy()]; w = r.normal(0, .5)
-                    for h in range(26):
-                        p = p + .0062 * np.array([math.cos(a), math.sin(a)]); a += r.normal(0, .10) + w * .03; o.append(p.copy()); d, k = al.query(p)
-                        if h > 1 and iy[k] != i and d < .006: o.append(tutte[k]); break
-                        if h > 13 and r.random() < .10: break
-                    if len(o) > 3: qua.append((np.array(o), .0011))
-                    j += int(r.integers(3, 6))
-        s.vene = m, sec, ter, qua; s.bordo = bordo; print('[zl] nervature', len(sec), len(ter), len(qua))
+            if l > 0: r = stato(162474447544164356161680937210783581164)            # le secondarie di questo lato restano dove sono
+            g = [secondaria(x, l) if x is not None else secondaria(x0, l, np.vstack([[x0, 0], S[(S[:, 1] < -.01) & (S[:, 1] > -.66)]])) for x in xs[l]]; sec += [(q, .0062 * np.linspace(1.15, .30, len(q)) ** .8 * np.clip((len(q) - np.arange(len(q))) / 16, .45, 1)) for q in g]
+            orlo = np.stack(s.piano(uu, l * .95 + 0 * uu, L, s.W, s.CUORE, s.SEME)[:2], 1); costa = lambda a, b: np.stack([np.linspace(a, b, 60), np.zeros(60)], 1)
+            for k in range(len(g) - 1):                        # settore fra la secondaria k e la seguente
+                A, B = g[k], g[k + 1]; z, bs = chiusura(A, B); ter.append((z, .0062 * .30 ** .8 * .8 * np.linspace(.62, .55, 30))); xa, xb = A[0, 0], B[0, 0]; W = xb - xa; bb, bl = fitta(B); bb = bb[bl <= bs + 1e-6]; AA = np.vstack([A, z[1:]])
+                if fig[0] and l < 0 and k in (2, 3):           # accanto a S* le figlie sono quelle del mondo 6
+                    G = np.vstack([costa(xa, xb) + [0, -.012], bb, AA[::-1]]); lim = cKDTree(np.vstack([G, bb]))
+                    for gr, tipo in ((fig[0], ter), (fig[1], pioli)):
+                        for c in gr:
+                            ok = dentro(c, G); q = np.flatnonzero(np.diff(np.r_[0, ok.astype(int), 0])).reshape(-1, 2)
+                            if not len(q): continue
+                            i, j = q[np.argmax(q[:, 1] - q[:, 0])]
+                            if tipo is ter:
+                                i, j = max(i - 1, 0), min(j + 1, len(c))
+                                w = c[i:j]; e = [lim.query(w[k])[0] for k in (0, -1)]
+                                if lung(w) > .05 and max(e) < .035:             # i capi arrivano fino alla vena, mai sospesi
+                                    w = np.vstack([lim.data[lim.query(w[0] - vers(w[3] - w[0]) * e[0])[1]], w, lim.data[lim.query(w[-1] + vers(w[-1] - w[-4]) * e[1])[1]]]); ter.append((w, .0026 * np.interp(np.linspace(0, 1, len(w)), [0, .7, 1], [1, .6, .7])))
+                            elif j - i == len(c) and np.hypot(*(c[0] - c[-1])) < .16 and np.hypot(*(c.mean(0) - [s.xp, s.yp])) < .62: pioli.append((c, .0012))
+                    continue
+                tl = .15 + .28 * W if not (l < 0 and k == 4) else -.16                    # pendenza: verso la punta le terziarie risalgono alla costola
+                if tl > 0: P_ = np.vstack([costa(xb - .01, xa)[:-1], A, z[1:]]); ponti(P_, bb, [(0, 0), (W, tl), (W + (lung(AA) - .0) * .5, tl + (bs - tl) * .60), (lung(P_), lung(bb))])
+                else: P_ = np.vstack([costa(xa + .01, xb)[:-1], bb]); ponti(P_, AA, [(0, 0), (W, -tl), (W + bs * .5, -tl + (lung(AA) + tl) * .42), (lung(P_), lung(AA))])
+            # base e punta: ponti verso un arco parallelo al margine
+            e = int(np.argmin(np.hypot(*(orlo - g[0][-1]).T))); q = orlo[:e]; rag_ = .0017 * np.linspace(.5, 1, e); ter.append((np.vstack([q, g[0][-1:]]), np.r_[rag_, .0017])); P_ = np.vstack([costa(0, g[0][0, 0])[:-1], g[0]]); ponti(P_, q, [(0, .20), (lung(P_) * .5, .20 + (lung(q) - .20) * .5), (lung(P_), lung(q))], .11)
+            e = int(np.argmin(np.hypot(*(orlo - g[-1][-1]).T))); q = orlo[e:-2]; ter.append((np.vstack([g[-1][-1:], q]), np.r_[.0015, .0015 * np.linspace(1, .4, len(q))])); P_ = np.vstack([g[-1][::-1], costa(g[-1][0, 0], L * .99)[1:]]); ponti(P_, q, [(0, 0), (lung(P_) * .5, lung(q) * .5), (lung(P_), lung(q))], .085)
+        s.vene = m, sec, ter, pioli; s.bordo = bordo
+        # maglie: semi a coppie ai due lati di ogni nervatura (così la nervatura è un lato delle celle e la rete vi si attacca), poi riempimento regolare
+        M = .034; semi, griglia_ = [], {}
+        def metti(p, d):
+            i, j = int(p[0] // M), int(p[1] // M)
+            for a in (i - 1, i, i + 1):
+                for b in (j - 1, j, j + 1):
+                    for q in griglia_.get((a, b), ()):
+                        if (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 < d * d: return False
+            semi.append(p); griglia_.setdefault((i, j), []).append(p); return True
+        for gr in (m, sec, ter, pioli):
+            for c, _ in gr:
+                c, t = fitta(c); T = vers(np.gradient(c, axis=0)); i = 3
+                while i < len(c) - 2:
+                    h = M * q3.uniform(.36, .46); n = np.array([-T[i, 1], T[i, 0]]) * h; a, b = tuple(c[i] + n), tuple(c[i] - n)
+                    if metti(a, M * .62): metti(b, M * .62)
+                    i += max(1, int(M * q3.uniform(.80, 1.15) / .004))
+        for p in np.stack([q3.uniform(-.38, 3.02, 60000), q3.uniform(-1.12, 1.12, 60000)], 1): metti(tuple(p), M * q3.uniform(.80, 1.0))
+        s.semi = np.array(semi); print('[zl] nervature', len(sec), len(ter), len(pioli), 'maglie', len(semi))
 
     def mappe(s):
         from scipy.ndimage import gaussian_filter
         from scipy.spatial import cKDTree
         r = np.random.default_rng(12); u, v = np.meshgrid(np.linspace(0, 1, s.nu), np.linspace(-1, 1, s.nv), indexing='ij'); X, Y, w = (a.astype(np.float32) for a in s.piano(u, v, s.L, s.W, s.CUORE, s.SEME)); del u; m, sec, ter, qua = s.vene; wx, wy = rumore(X, Y, .040, 1, 2) * .0022 + rumore(X, Y, .0085, 41, 2) * .0011, rumore(X, Y, .040, 2, 2) * .0022 + rumore(X, Y, .0085, 42, 2) * .0011
-        ga = lambda d, w: np.exp(-(d / w) ** 2); d1, r1 = dist_curve(X, Y, m); d2, r2 = dist_curve(X, Y, sec); d3, r3 = dist_curve(X + wx, Y + wy, ter); d4, _ = dist_curve(X + wx, Y + wy, qua, .0012, .08)
+        ga = lambda d, w: np.exp(-(d / w) ** 2); d1, r1 = dist_curve(X, Y, m); d2, r2 = dist_curve(X, Y, sec); d3, r3 = dist_curve(X + .5 * wx, Y + .5 * wy, ter); d4, _ = dist_curve(X + wx, Y + wy, qua, .0012, .08)
+        # maglie chiuse fra le terziarie: distanza dal lato della cella (minimo sulle bisettrici coi vicini), a blocchi per usare poca memoria
+        dm = np.empty(X.size, np.float32); al, qm, xy = cKDTree(s.semi), s.semi, np.stack([(X + 1.3 * wx).ravel(), (Y + 1.3 * wy).ravel()], 1)
+        for a in range(0, X.size, 1 << 19):
+            b = slice(a, a + (1 << 19)); D, I = al.query(xy[b], k=4, workers=-1); dm[b] = ((D[:, 1:] ** 2 - D[:, :1] ** 2) / (2 * np.linalg.norm(qm[I[:, 1:]] - qm[I[:, :1]], axis=2) + 1e-9)).min(1)
+        dm = dm.reshape(X.shape); del xy, D, I
         # areole: celle di misura variabile (semi più fitti a zone), chiuse dentro le maglie più grandi
         n = 74000; q = np.stack([r.uniform(X.min(), X.max(), n), r.uniform(-1.1, 1.1, n)], 1); q = q[r.random(n) < np.clip(.42 + .55 * rumore(q[:, 0], q[:, 1], .09, 7, 2), .08, 1)]; dd, ii = cKDTree(q).query(np.stack([(X + 1.6 * wx).ravel(), (Y + 1.6 * wy).ravel()], 1), k=2, workers=-1); d5 = ((dd[:, 1] ** 2 - dd[:, 0] ** 2) / (2 * np.linalg.norm(q[ii[:, 0]] - q[ii[:, 1]], axis=1) + 1e-9)).reshape(X.shape).astype(np.float32); c5 = r.random(len(q))[ii[:, 0]].reshape(X.shape).astype(np.float32); del dd, ii
         big = np.minimum(np.minimum(d1 - .006, d2 - .002), d3); sm = zl.smooth
-        h = .0085 * (1 - ga(np.minimum(d1, d2), .045)) + .0026 * sm(0, .024, big) + .00100 * sm(0, .009, np.minimum(d4, big)) + .00052 * sm(0, .0055, np.minimum(d5, d4)) * (.55 + .45 * c5); h -= .016 * ga(d1, .30 * r1 / .046 * .05) + .0050 * ga(d2, r2 * 2.0); h += .017 * ga(d1, r1 * .62) + .0036 * ga(d2, r2 * .8) + .0004 * ga(d3, r3 * .8); h += .00040 * (c5 - .5) + .0003 * rumore(X, Y, .012, 8, 2)
+        h = .0085 * (1 - ga(np.minimum(d1, d2), .045)) + .0026 * sm(0, .024, big) + .00085 * sm(0, .009, np.minimum(d4, big)) + .00042 * sm(0, .008, np.minimum(np.minimum(d4, dm), big)) + .00052 * sm(0, .0055, np.minimum(np.minimum(d5, d4), dm)) * (.55 + .45 * c5); h -= .016 * ga(d1, .30 * r1 / .046 * .05) + .0050 * ga(d2, r2 * 2.0); h += .017 * ga(d1, r1 * .62) + .0036 * ga(d2, r2 * .8) + .0004 * ga(d3, r3 * .8); h += .00040 * (c5 - .5) + .0003 * rumore(X, Y, .012, 8, 2)
         # colore
         c = lambda t: np.array(lin(t)[:3], np.float32); k = np.clip(.5 + .5 * rumore(X, Y, .30, 12, 5), 0, 1)[..., None]; col = c('#1d4a11') * (1 - k) + c('#2e5e18') * k; col *= (1 + .13 * (c5 - .5) + .10 * rumore(X, Y, .06, 15, 3))[..., None]
         gi = np.clip(rumore(X, Y, .55, 16, 4) - .35, 0, 1)[..., None] * .55; col = col * (1 - gi) + c('#5d8a2a') * gi                 # zone più gialle
         al = (.5 * ga(d1, .032) + .35 * ga(d2, .012) + .18 * ga(d3, .005))[..., None]; col = col * (1 - al) + c('#447c28') * al
-        for q, t, p in ((ga(np.minimum(d5, d4), .0011), '#4f832b', .17), (ga(d4, .0013), '#5f9036', .50), (ga(d3, r3 * .75), '#76a143', .72), (1 - sm(r2 * .55, r2 * 1.15, d2), '#8bad55', .82), (1 - sm(r1 * .50, r1 * .74, d1), '#9db768', .90)): p = (q * p)[..., None]; col = col * (1 - p) + c(t) * p
+        for q, t, p in ((ga(np.minimum(d5, d4), .0011), '#4f832b', .17), (np.maximum(.50 * ga(dm, .0012), .85 * ga(d4, .0013)), '#5f9036', .50), (ga(d3, r3 * .75), '#76a143', .72), (1 - sm(r2 * .55, r2 * 1.15, d2), '#8bad55', .82), (1 - sm(r1 * .50, r1 * .74, d1), '#9db768', .90)): p = (q * p)[..., None]; col = col * (1 - p) + c(t) * p
         st = rumore(X * .06, Y, .010, 31, 3) * (1 - sm(r1 * .5, r1 * .74, d1)); col *= (1 + .16 * st)[..., None]; h += .0010 * st                                  # striature della costola
         # macchie, punture d'insetto, margine appena secco
         sp = np.zeros(X.shape, np.float32); av = np.abs(v); mar = w * (1 - av)
@@ -529,7 +599,7 @@ def modelli_formica(r):
     try:
         import w23
         from mathutils import Matrix
-        ch = w23.chitin('chitina', '#4a1a0a', '#7c3412'); oc, _ = zl.material('occhi_formica', '#050404', rough=.15, coat=1); pe, _ = zl.material('peli_formica', '#c08a55', rough=.4); out = []; g = Matrix.Rotation(-math.pi / 2, 4, 'Z') @ Matrix.Translation((0, 0, .10))
+        ch = w23.chitin('chitina', '#4a1a0a', '#7c3412', '#a26230'); oc, _ = zl.material('occhi_formica', '#050404', rough=.15, coat=1); pe, _ = zl.material('peli_formica', '#c08a55', rough=.4); out = []; g = Matrix.Rotation(-math.pi / 2, 4, 'Z') @ Matrix.Translation((0, 0, .10))
         for i in range(7):
             a, h = w23.ant(f'formica{i}', r, [ch, oc, pe]); a.transform(g); p = np.empty(len(h.points) * 3, np.float32); h.attributes['position'].data.foreach_get('vector', p); p = p.reshape(-1, 3); h.attributes['position'].data.foreach_set('vector', np.stack([p[:, 1], -p[:, 0], p[:, 2] + .10], 1).astype(np.float32).ravel()); out.append((bpy.data.objects.new('formica', a), bpy.data.objects.new('pelo', h)))
         return out

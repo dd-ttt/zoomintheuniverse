@@ -21,7 +21,7 @@ const SCENES = [
     name: 'Sistema solare', emoji: '☀️', scale: '~10¹³ m', bg: '#03030c',
     fact: 'Il Sole contiene il 99,8% di tutta la massa del Sistema solare. Ci starebbero dentro 1 milione di Terre!',
     items: [['🛰️', 420, 720, 8, 'Satellite'], ['👽', 236, 806, 6, 'Alieno tra gli asteroidi'], ['🍕', 790, 220, 7, 'Pizza spaziale']],
-    portals: [{ x: 680.2, y: 373.8, to: 3, solid: true }, { x: 300, y: 330, to: 17, solid: true }],
+    portals: [{ x: 706.9, y: 574.9, to: 3, solid: true }, { x: 668.3, y: 701.4, to: 17, solid: true }],
   },
   { // 3
     name: 'Terra', emoji: '🌍', scale: '~10⁷ m', bg: '#02020a',
